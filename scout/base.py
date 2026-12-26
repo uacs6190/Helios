@@ -8,9 +8,10 @@ from .guard import Refused, link, said, sealed, words
 from .verify import MEASURED
 
 STATES = ("experimental", "tested", "in use", "established")     # how well something is proven, from least to most
-KINDS = ("practice", "pattern", "standard", "finding")
+KINDS = ("practice", "pattern", "standard", "finding", "fact")      # a fact is an ability, limit or date that the maker documents, never a promise of quality
 UPGRADES = ("recommended", "approved", "done", "dropped")
-LABELS = ("confirmed", "company claim")
+LABELS = ("confirmed", "official", "company claim")                 # shown by outsiders, documented fact of the maker, promise of the maker
+ALIKE = 0.6                                                      # share of common words from which two texts tell the same story
 SECTIONS = {"news": ("projects", "knowledge"), "research": ("knowledge",), "projects": ("projects",)}      # parts of a brief in reading order, and where each is stored
 ACTIONS = ("use", "try", "watch", "know")
 ALERTS = ("offer", "deadline", "change", "security")
@@ -30,7 +31,7 @@ FORMS = {
         "alerts": [{"kind": ", ".join(ALERTS), "text": "one or two sentences: what it is, who gets it, what to do", "until": "YYYY-MM-DD, or empty when there is no end", "source": "https"}],
         **{part: [{"headline": "", "topic": "a domain from the list", "what": "what was published or happened", "matters": "why it matters", "for_us": "what it means for our system",
                    "action": ", ".join(ACTIONS), "label": " or ".join(LABELS), "source": "https original", "published": "YYYY-MM-DD",
-                   "stored": ["names in the " + " or ".join(where) + " database"]}] for part, where in SECTIONS.items()},
+                   "stored": ["names in the " + " or ".join(where) + " database"], "new": "only when an earlier brief had this subject: what we did not know then"}] for part, where in SECTIONS.items()},
         "nothing": {part: "only for an empty part: what was searched and why nothing was good enough" for part in SECTIONS},
         "footnotes": [{"text": "unproven but interesting, a few sentences", "source": "https", "stored": ["name in the knowledge database"]}],
         "learn": "one thing worth understanding, explained simply", "changes": ["what changed in the databases"]},
@@ -41,8 +42,11 @@ FORMS = {
     "night": {
         "night": "YYYY-MM-DD", "area": "the domains of this run", "leading": ["the most used and most respected projects and papers of these domains, each stored in a database"],
         "searches": {part: ["what was searched"] for part in SECTIONS}},
+    "lesson": {
+        "title": "what the old things were, in a few words", "topic": "a domain from the list", "retired": ["names of the entries that go"], "replaced_by": "the better entry, or the one that sums them up",
+        "why": "why the new one is better", "lessons": ["what stays useful: design ideas and mistakes to avoid, one sentence each"]},
     "part": {"part": "", "uses": "what we use for it now", "purpose": "", "weak": ["known weaknesses"]}}
-NAME = {"knowledge": "title", "brief": "date", "upgrade": "title", "part": "part", "night": "night"}
+NAME = {"knowledge": "title", "brief": "date", "upgrade": "title", "part": "part", "night": "night", "lesson": "title"}
 
 
 def read(text):
@@ -105,6 +109,8 @@ def knowledge(r, data, today):
     before = data["knowledge"].get(low(r.get("title")))
     if before and not said(r.get("changed"), 15):
         wrong.append(f"changed: this entry exists ({before['state']}). Say what changed")
+    if low(r.get("title")) in gone(data) and not said(r.get("changed"), 15):
+        wrong.append(f"changed: this was replaced by {gone(data)[low(r.get('title'))]!r}. Say why it is needed again")
     outside, official, evidence = set(), set(), []
     fake = {"tool": "", "link": r.get("source") or "", "own_places": r.get("own_places") if isinstance(r.get("own_places"), list) else [], "kind": "method"}
     for number, e in enumerate(rows(r.get("evidence")), 1):
@@ -133,6 +139,10 @@ def knowledge(r, data, today):
             best = 2
         if users and outside and len(outside) + len(official) >= 2:
             best = 3
+    if r.get("kind") == "fact":
+        best = 3 if evidence else 0                              # the maker knows best what its own product can do
+        if MEASURED.search(str(r.get("what"))):
+            wrong.append("what: a fact holds no promise of speed, savings or quality. Leave it out, or save it as a finding")
     state = r.get("state")
     if state in STATES and STATES.index(state) > best:
         state = STATES[best]
@@ -162,8 +172,31 @@ def told(b):
     return [i for part in SECTIONS for i in b.get(part, [])]
 
 
-def alerts(r, wrong):
-    kept, start = [], day(r.get("date"))
+def gone(data):
+    """Names of retired entries, each with the entry that replaced it."""
+    return {low(n): x["replaced_by"] for x in data["lesson"].values() for n in x["retired"]}
+
+
+def page(url):
+    """An address without the parts that do not change the page."""
+    return re.sub(r"^https?://(www\.)?", "", str(url or "").split("#")[0].split("?utm")[0]).rstrip("/").lower()
+
+
+def alike(a, b):
+    """Do two items tell the same story? Compared are the longer words of headline and text."""
+    one, two = ({w for w in re.findall(r"[a-z0-9.-]{4,}", low(f"{i.get('headline', '')} {i.get('what', i.get('text', ''))}"))} for i in (a, b))
+    return len(one & two) >= 5 and len(one & two) / min(len(one), len(two)) >= ALIKE
+
+
+def repeated(item, earlier):
+    """What an earlier brief already told, or nothing."""
+    before = [(b, i) for b in earlier for i in told(b) + b["footnotes"]]
+    same = next(((b, i, True) for b, i in before if page(i["source"]) == page(item.get("source"))), None)
+    return same or next(((b, i, False) for b, i in before if {low(x) for x in i["stored"]} & {low(x) for x in item.get("stored") or []} or alike(i, item)), None)
+
+
+def alerts(r, wrong, earlier):
+    kept, start, sent = [], day(r.get("date")), {page(a["source"]) for b in earlier for a in b.get("alerts", [])}
     for number, a in enumerate(rows(r.get("alerts")), 1):
         name, end = f"alerts.{number}", day(a.get("until"))
         if a.get("kind") not in ALERTS or not said(a.get("text"), 20) or len(words(a["text"], 5000)) > 300 or not link(a.get("source")):
@@ -172,12 +205,30 @@ def alerts(r, wrong):
             wrong.append(f"{name}: until must be a real date that is not over yet, or empty")
         if a.get("kind") == "deadline" and not a.get("until"):
             wrong.append(f"{name}: a deadline needs its last day under until")
+        if page(a.get("source")) in sent:
+            wrong.append(f"{name}: this alert was already sent")
         kept.append({k: words(a.get(k), 300) for k in ("kind", "text", "until", "source")})
     return kept
 
 
 def brief(r, data, today):
-    wrong, used = [], {i["source"] for b in data["brief"].values() if b["date"] != r.get("date") for i in told(b) + b["footnotes"]}
+    wrong, now, earlier = [], set(), sorted((b for b in data["brief"].values() if b["date"] != r.get("date")), key=lambda b: b["date"], reverse=True)
+
+    def fresh(name, item):
+        """Nothing is told twice. A subject may come back only with something new."""
+        if page(item.get("source")) in now:
+            wrong.append(f"{name}: this source is already used in this brief")
+        now.add(page(item.get("source")))
+        if found := repeated(item, earlier):
+            b, i, same = found
+            title = i.get("headline") or i["text"][:60]
+            if same:
+                wrong.append(f"{name}: this source was already in an earlier brief, {b['date']}: {title}")
+            elif not said(item.get("new"), 25):
+                wrong.append(f"{name}: already told on {b['date']}: {title}. Leave it out, or say under new what we did not know then")
+            elif name.startswith("news") and (day(item.get("published")) or today) <= day(b["date"]):
+                wrong.append(f"{name}: older than the brief of {b['date']} that told it, so it is not news")
+
     if not day(r.get("date")) or len(str(r.get("date"))) != 10 or day(r["date"]) > today + timedelta(days=1):
         wrong.append("date: YYYY-MM-DD")
     if not said(r.get("title"), 5) or not said(r.get("summary"), 40):
@@ -200,24 +251,24 @@ def brief(r, data, today):
                 wrong.append(f"{name}: the original https source and its real date")
             elif part == "news" and when < today - timedelta(days=RECENT):
                 wrong.append(f"{name}: published {i['published']}, so it is not news. A proven older find belongs under research or projects")
-            if i.get("source") in used:
-                wrong.append(f"{name}: this source was already in an earlier brief")
+            if i.get("label") == "official" and MEASURED.search(f"{i.get('headline')} {i.get('what')}"):
+                wrong.append(f"{name}: a promise of speed, savings or quality is a company claim, not official")
+            fresh(name, i)
             stored = i.get("stored")
             if not isinstance(stored, list) or not stored or missing(stored, data, *where):
                 wrong.append(f"{name}: store it in the {' or '.join(where)} database first, and name it exactly under stored")
             card = part == "projects" and isinstance(stored, list) and stored and g.same(stored[0], data["projects"])
-            parts[part].append({**{k: words(i.get(k), 900) for k in ("headline", "topic", "what", "matters", "for_us", "action", "label", "source", "published")}, "stored": stored,
+            parts[part].append({**{k: words(i.get(k), 900) for k in ("headline", "topic", "what", "matters", "for_us", "action", "label", "source", "published", "new")}, "stored": stored,
                                 **({"verdict": card["decision"]} if card else {})})
         parts[part].sort(key=lambda i: list(g.AREAS).index(i["topic"]) if i["topic"] in g.AREAS else 99)
     for number, n in enumerate(rows(r.get("footnotes")), 1):
         if not said(n.get("text"), 30) or len(words(n["text"], 5000)) > 600 or not link(n.get("source")):
             wrong.append(f"footnotes.{number}: a few sentences and an https source")
-        elif n["source"] in used:
-            wrong.append(f"footnotes.{number}: this source was already in an earlier brief")
+        fresh(f"footnotes.{number}", n)
         if missing(n.get("stored") or [""], data, "projects", "knowledge"):
             wrong.append(f"footnotes.{number}: store it in a database first and name it under stored")
         notes.append({"text": words(n.get("text"), 600), "source": n.get("source"), "stored": n.get("stored")})
-    return finish("brief", {"date": r.get("date"), "title": words(r.get("title"), 140), "summary": words(r.get("summary"), 900), "alerts": alerts(r, wrong), **parts,
+    return finish("brief", {"date": r.get("date"), "title": words(r.get("title"), 140), "summary": words(r.get("summary"), 900), "alerts": alerts(r, wrong, earlier), **parts,
                             "nothing": {part: words(nothing.get(part), 400) for part in SECTIONS if not parts[part]}, "footnotes": notes,
                             "learn": words(r.get("learn"), 1500), "changes": lines(r.get("changes"), 5, 30)}, today, wrong)
 
@@ -237,6 +288,37 @@ def night(r, data, today):
         wrong.append(f"leading: {n!r} is in no database. Store it, also when it is rejected")
     return finish("night", {"night": r.get("night"), "area": words(r.get("area"), 200), "leading": leading,
                             "searches": {part: lines(searches.get(part), 5, 40) for part in SECTIONS}}, today, wrong)
+
+
+def proven(name, data):
+    """How well something is proven, from 0 to 3."""
+    known, card = data["knowledge"].get(low(name)), g.same(name, data["projects"])
+    return STATES.index(known["state"]) if known and known["state"] in STATES else {"WORTH IT": 2, "WATCH": 1}.get(card["decision"], 0) if card else 0
+
+
+def lesson(r, data, today):
+    """Old entries give way to a better one. Only what can still be learned from them is kept."""
+    wrong, names = [], lines(r.get("retired"), 2, 60)
+    wrong += [f"{k}: missing or too short" for k, n in (("title", 5), ("why", 20)) if not said(r.get(k), n)]
+    if r.get("topic") not in g.AREAS:
+        wrong.append("topic: a domain from the list")
+    if not names:
+        wrong.append("retired: name the entries that go")
+    for n in missing(names, data, "projects", "knowledge"):
+        wrong.append(f"retired: {n!r} is in no database")
+    better = r.get("replaced_by")
+    if not said(better, 2) or missing([better], data, "projects", "knowledge") or low(better) in {low(n) for n in names}:
+        wrong.append("replaced_by: an entry that stays, exactly as in the database")
+    elif proven(better, data) < max([1, *(proven(n, data) for n in names)]):
+        wrong.append("replaced_by: must be tested, and proven at least as well as what it replaces. New is not enough")
+    kept = lines(r.get("lessons"), 15, 5, 300)
+    if not kept:
+        wrong.append("lessons: at least one idea to keep or mistake to avoid")
+    for u in data["upgrade"].values():
+        if u["state"] in ("recommended", "approved") and {low(x) for x in u["based_on"]} & {low(n) for n in names}:
+            wrong.append(f"retired: the open upgrade {u['title']!r} rests on it. Settle that first")
+    links = [data["knowledge"][low(n)]["source"] if low(n) in data["knowledge"] else g.same(n, data["projects"])["link"] for n in names if not missing([n], data, "projects", "knowledge")]
+    return finish("lesson", {"title": words(r.get("title"), 120), "topic": r.get("topic"), "retired": names, "replaced_by": words(better, 160), "why": words(r.get("why"), 400), "lessons": kept, "sources": links}, today, wrong)
 
 
 def upgrade(r, data, today, night=False):
@@ -277,7 +359,7 @@ def part(r, data, today):
     return finish("part", {**{k: words(r.get(k), 500) for k in ("part", "uses", "purpose")}, "weak": lines(r.get("weak"))}, today, wrong)
 
 
-CHECK = {"knowledge": knowledge, "brief": brief, "upgrade": upgrade, "part": part, "night": night}
+CHECK = {"knowledge": knowledge, "brief": brief, "upgrade": upgrade, "part": part, "night": night, "lesson": lesson}
 
 
 # ----------------------------------------------------------------- reading both databases
@@ -304,8 +386,9 @@ def overview(text, today=None):
         here = sorted((k for k in data["knowledge"].values() if k["topic"] == topic), key=lambda k: (-(STATES + ("",)).index(k["state"]) if k["state"] in STATES else 1, k["title"]))
         if here:
             out += ["", f"== {topic}: {meaning}", *(show(k, data) for k in here)]
-    empty = [t for t in g.AREAS if t != "other" and not any(k["topic"] == t and k["state"] in ("in use", "established") for k in data["knowledge"].values())]
+    empty = [t for t in g.AREAS if t != "other" and not any(k["topic"] == t and k["kind"] != "fact" and k["state"] in ("in use", "established") for k in data["knowledge"].values())]
     out += ["", "BASELINE STILL MISSING for these topics, no established practice stored: " + (", ".join(empty) or "none")]
+    out += ["", "REPLACED, only the lessons are kept", *(f"{x['title']} -> {x['replaced_by']}: " + " ".join(x["lessons"]) for x in data["lesson"].values())] if data["lesson"] else []
     recent = sorted(data["brief"].values(), key=lambda b: b["date"], reverse=True)[:7]
     out += ["", "LAST BRIEFS, do not repeat", *(f"{b['date']} {b['title']}: " + "; ".join(i["headline"] for i in told(b)) for b in recent)]
     return "\n".join(out) + "\n\nPROJECTS\n" + g.history(text, today)
@@ -323,6 +406,7 @@ def find(text, wanted):
     for c in cards:
         out.append("PROJECT    " + g.show(c))
         out += [f"   does: {k['title']} ({k['state']})" for k in data["knowledge"].values() if g.plain_name(c["tool"]) in {g.plain_name(p) for p in k["projects"]}]
+    out += [f"REPLACED   {x['title']} ({', '.join(x['retired'])}) by {x['replaced_by']}. {x['why']} " + " ".join(x["lessons"]) for x in data["lesson"].values() if fits(x)]
     names = {low(k["title"]) for k in known} | {low(c["tool"]) for c in cards}
     out += [f"UPGRADE    {u['state']}: {u['title']}. {u['reason'] or u['why']}" for u in data["upgrade"].values() if fits(u) or names & {low(b) for b in u["based_on"]}]
     out += [f"BRIEF      {b['date']}: {i['headline']}" for b in data["brief"].values() for i in told(b) if fits(i) or names & {low(s) for s in i["stored"]}]

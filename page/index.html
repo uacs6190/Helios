@@ -1,82 +1,109 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>Scout</title>
-<meta name="claude:search" content="An AI engineering brief and workbench in four views. Brief shows alerts, news, research and projects, grouped by domain of AI. Workbench lists upgrades to decide and the parts of the current system. Knowledge holds best practices and research with evidence and steps. Projects is a searchable catalogue of reviewed tools with positives and negatives.">
+<meta name="claude:search" content="An AI engineering brief and workbench in four views. Brief shows alerts, news, research and projects as separate cards, grouped by domain of AI. Workbench lists upgrades to decide and the parts of the current system. Knowledge holds best practices with evidence and the lessons of replaced ones. Projects is a searchable catalogue of reviewed tools. A bar with the four views stays in sight.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;600;800&display=swap">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#10191e);--ink:light-dark(#121212,#eef2f4);--soft:light-dark(#e3ecf0,#1b2a32);--mute:light-dark(#4a5a63,#a9bac3);--good:light-dark(#0d6b3f,#6fd6a0);--watch:light-dark(#2e6f8e,#8cc7e3);--bad:light-dark(#c20d08,#ff8a80)}
+:root{color-scheme:light dark;--bg:light-dark(#eceef0,#15181b);--card:light-dark(#fff,#1f2428);--ink:light-dark(#1d2226,#e3e6e8);--mute:light-dark(#525c64,#a7b0b7);--line:light-dark(#d3d8dc,#343b41);
+--news:light-dark(#1f5c99,#2b66a3);--research:light-dark(#8a4a12,#8f5320);--projects:light-dark(#3b4750,#47545e);--tint:light-dark(#e9f1f8,#243441);--link:light-dark(#1f5c99,#8fc1ee);
+--good:light-dark(#17663d,#7fd3a4);--warn:light-dark(#855300,#e8bd6a);--bad:light-dark(#ad2318,#ff9c90)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
-*{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-wrap:anywhere}
-header{background:var(--soft);padding:32px 16px}header>*,main{max-width:1100px;margin-inline:auto}
-h1{font:600 42px/1.05 "Source Serif 4",Georgia,serif;margin-block:0 8px}h2{font:600 26px/1.15 "Source Serif 4",Georgia,serif;margin:40px 0 4px}h3{font-size:18px;margin:0}
-p{margin:6px 0;max-width:70ch}.mute{color:var(--mute);font-size:14px}
-form{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}input,select{font:16px Inter,system-ui,sans-serif;min-height:44px;padding:8px 12px;border:1px solid var(--mute);border-radius:4px;background:var(--bg);color:var(--ink)}input{flex:1 1 220px}
-:focus-visible{outline:3px solid var(--watch);outline-offset:2px}
-main{padding:0 16px 48px}article{padding:18px 0;border-top:1px solid var(--soft);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 32px}
-ul{margin:0;padding:0;list-style:none}li{padding-left:20px;text-indent:-20px;margin-bottom:4px}.plus::before{content:"+";color:var(--good);font-weight:700;display:inline-block;width:20px;text-indent:0}.minus::before{content:"−";color:var(--bad);font-weight:700;display:inline-block;width:20px;text-indent:0}
-b.c{font-size:14px}.g{color:var(--good)}.w{color:var(--watch)}.b{color:var(--bad)}a{color:inherit}
-header>*{max-width:1068px}header>p{margin-inline:auto;max-width:1068px}h2.part{font-size:32px;margin-top:56px}h3.domain{margin:28px 0 8px;color:var(--watch)}h4{font-size:18px;margin:0}.alerts li{padding:12px 16px;text-indent:0;margin-bottom:8px;background:var(--soft);border-radius:4px}
-@media(max-width:640px){article{grid-template-columns:minmax(0,1fr)}h1{font-size:34px}}
-nav{display:flex;flex-wrap:wrap;gap:4px 20px;margin-top:20px}nav a{min-height:44px;display:flex;align-items:center;text-decoration:none;font-weight:600;border-bottom:3px solid transparent}nav a[aria-current]{border-color:var(--bad)}
-section>p.lead{font-size:18px;max-width:70ch}ol{margin:4px 0;padding-left:22px}ol li{padding:0;text-indent:0}[hidden]{display:none}button.l{font:inherit;background:none;border:0;padding:0;color:var(--watch);text-decoration:underline;cursor:pointer;text-align:start;min-height:28px}select{max-width:100%}
+*{box-sizing:border-box;min-width:0}html{scroll-padding-top:76px}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 "Atkinson Hyperlegible Next",Verdana,system-ui,sans-serif;overflow-wrap:anywhere;overflow-x:clip}
+header,main{max-width:760px;margin-inline:auto;padding-inline:max(16px,env(safe-area-inset-left,0px))}
+header{padding-block:28px 16px}h1{font-size:34px;font-weight:800;line-height:1.05;margin:0}header p{margin:6px 0 0;color:var(--mute);font-size:15px}
+#tabs{position:sticky;top:0;z-index:5;background:var(--card);border-bottom:1px solid var(--line)}#tabs div{max-width:760px;margin-inline:auto;display:grid;grid-template-columns:repeat(4,auto);justify-content:space-between;padding-inline:16px}
+#tabs a{min-height:52px;display:flex;align-items:center;padding-inline:4px;color:var(--mute);text-decoration:none;font-weight:600;border-block:4px solid transparent}#tabs a[aria-current]{color:var(--ink);border-bottom-color:var(--news)}
+main{padding-bottom:40px}[hidden]{display:none!important}
+h2{font-size:30px;font-weight:800;line-height:1.15;margin:36px 0 12px}p{margin:0 0 12px}.lead{font-size:19px;line-height:1.6}
+.part{color:#fff;padding:14px 24px;border-radius:10px;margin:64px 0 0;font-size:26px}.news{background:var(--news)}.research{background:var(--research)}.projects{background:var(--projects)}
+.domain{font-size:20px;font-weight:800;margin:36px 0 12px}
+article,.box{background:var(--card);border-radius:10px;padding:24px;margin-bottom:20px}article>:last-child,.box>:last-child{margin-bottom:0}
+h4{font-size:21px;font-weight:800;line-height:1.3;margin:0 0 10px}.chips{display:flex;flex-wrap:wrap;gap:6px 8px;margin-bottom:14px}
+.chip{font-size:14px;font-weight:600;line-height:1.3;padding:4px 10px;border-radius:6px;border:1px solid currentColor}.g{color:var(--good)}.w{color:var(--warn)}.b{color:var(--bad)}.n{color:var(--mute)}
+h5{font-size:16px;font-weight:800;margin:18px 0 4px}.us{background:var(--tint);border-radius:8px;padding:14px 16px;margin:18px 0}.us h5{margin-top:0}.us p{margin:0}
+.foot{color:var(--mute);font-size:15px;border-top:1px solid var(--line);padding-top:12px;margin-top:18px}
+a,button.l{color:var(--link)}button.l{font:inherit;background:none;border:0;padding:0;text-decoration:underline;cursor:pointer;text-align:start;min-height:28px}
+ul,ol{margin:0 0 12px;padding-left:24px}li{margin-bottom:8px}.rows{list-style:none;padding:0;margin:0}.rows li{padding:14px 0;border-top:1px solid var(--line);margin:0}.rows li:first-child{border:0;padding-top:0}.rows li:last-child{padding-bottom:0}.rows b{display:block}
+details{border-top:1px solid var(--line);margin-top:16px;padding-top:4px}.box>details:first-child{border:0;margin:0;padding:0}summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600;color:var(--link)}summary::before{content:"+";width:22px;font-size:20px}details[open]>summary::before{content:"−"}
+form,.pick{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:24px 0 8px}input,select{font:16px "Atkinson Hyperlegible Next",Verdana,sans-serif;min-height:46px;padding:8px 12px;border:1px solid var(--mute);border-radius:8px;background:var(--card);color:var(--ink);max-width:100%}input{flex:1 1 100%}select{flex:1 1 200px}.pick select{flex:0 1 auto}
+.jump{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:20px 0}.jump button,.end button,.end a{font:600 16px/1.3 "Atkinson Hyperlegible Next",Verdana,sans-serif;min-height:52px;padding:8px 14px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);cursor:pointer;text-decoration:none;text-align:start}
+.end{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:48px}.end>*{display:grid;place-items:center;text-align:center}.end>:last-child:not(:nth-child(3)){grid-column:3}
+:focus-visible{outline:3px solid var(--link);outline-offset:2px}
+@media(hover:hover){.jump button:hover,.end>:hover{border-color:var(--link)}}
+@media(max-width:480px){article,.box{padding:20px 18px}#tabs a{font-size:15px;padding-inline:0}h1{font-size:30px}.part{padding-inline:18px}}
 </style></head><body>
-<header><h1>Scout</h1><p id="count">Loading…</p>
-<nav aria-label="Views"><a href="#brief">Brief</a><a href="#workbench">Workbench</a><a href="#knowledge">Knowledge</a><a href="#projects">Projects</a></nav></header>
+<header><h1>Scout</h1><p id="count">Loading…</p></header>
+<nav id="tabs" aria-label="Views"><div><a href="#brief">Brief</a><a href="#workbench">Workbench</a><a href="#knowledge">Knowledge</a><a href="#projects">Projects</a></div></nav>
 <main>
-<section id="v-brief"><label>Edition <select id="edition"></select></label><div id="briefs"></div></section>
-<section id="v-workbench"><h2>Upgrades</h2><div id="upgrades"></div><h2>Our system now</h2><div id="parts"></div></section>
-<section id="v-knowledge"><form><input id="kq" type="search" placeholder="Search practices and research" aria-label="Search knowledge"></form><div id="know"></div></section>
-<section id="v-projects"><form><input id="q" type="search" placeholder="Search a name or a word" aria-label="Search projects"><select id="d" aria-label="Verdict"><option value="">All verdicts</option><option>WORTH IT</option><option>WATCH</option><option>WAITING</option><option>PASSED</option><option>SKIP</option><option>AVOID</option></select></form><div id="list"></div></section>
+<section id="v-brief"><label class="pick">Edition <select id="edition"></select></label><div id="briefs"></div></section>
+<section id="v-workbench"><h2>Upgrades to decide</h2><div id="upgrades"></div><h2>Our system now</h2><div id="parts"></div></section>
+<section id="v-knowledge"><form><input id="kq" type="search" placeholder="Search practices and research" aria-label="Search knowledge"><select id="kd" aria-label="Domain"></select></form><div id="know"></div></section>
+<section id="v-projects"><form><input id="q" type="search" placeholder="Search a name or a word" aria-label="Search projects"><select id="d" aria-label="Verdict"></select><select id="pd" aria-label="Domain"></select></form><div id="list"></div></section>
+<nav class="end" id="end" aria-label="Previous and next view"></nav>
 </main>
 <script type="module">
 {
 const AREAS={models:"New models",reasoning:"Reasoning",agents:"Agent architecture","long-tasks":"Autonomy and long tasks","multi-agent":"Several agents together",coding:"Coding agents and software engineering",automation:"Workflow automation",reliability:"Reliability and hallucinations",evaluation:"Evaluation and testing",security:"Security","ai-memory":"Memory and context",retrieval:"Retrieval and knowledge","claude-setup":"Prompts, skills and Claude setup","ai-tools":"Tool use, MCP and computer control","token-saving":"Speed, tokens and cost","local-ai":"Local models","build-systems":"Infrastructure and deployment",leaders:"How leading teams work","free-apis":"Free AI services","user-tools":"Tools for the person",other:"Everything else"};
-const PARTS={news:"News",research:"Research and papers",projects:"Projects"},KIND={offer:"Offer",deadline:"Deadline",change:"Change",security:"Security"};
-const ORDER=["WORTH IT","WATCH","WAITING","PASSED","SKIP","AVOID"],TONE={"WORTH IT":"g",WATCH:"w",WAITING:"w",AVOID:"b",established:"g","in use":"g",tested:"w",recommended:"w",approved:"g",done:"g",dropped:"b"},ST=["established","in use","tested","experimental","outdated"],UP=["recommended","approved","done","dropped"];
+const PARTS={news:"News",research:"Research and papers",projects:"Projects"},KIND={offer:"Offer",deadline:"Deadline",change:"Change",security:"Security"},VIEWS={brief:"Brief",workbench:"Workbench",knowledge:"Knowledge",projects:"Projects"};
+const LABEL={confirmed:["Confirmed by outsiders","g"],official:["Official fact","g"],"company claim":["Company claim, not tested","w"]},DO={use:"Use it",try:"Try it",watch:"Keep watching",know:"Good to know"};
+const VERDICT={"WORTH IT":["Worth it","g"],WATCH:["Keep watching","w"],WAITING:["Not fully reviewed yet","n"],PASSED:["Not chosen","n"],SKIP:["Skip","n"],AVOID:["Avoid","b"]},ORDER=Object.keys(VERDICT);
+const STATE={established:["Established","g"],"in use":["Used by known teams","g"],tested:["Tested by outsiders","g"],experimental:["Not proven yet","w"],outdated:["Outdated","n"],recommended:["Waiting for your decision","w"],approved:["Approved","g"],done:["Done","g"],dropped:["Dropped","n"]},ST=["established","in use","tested","experimental","outdated"],UP=["recommended","approved","done","dropped"];
 const $=i=>document.getElementById(i),el=(t,x,c)=>{const e=document.createElement(t);if(x!=null)e.textContent=String(x);if(c)e.className=c;return e},list=v=>Array.isArray(v)?v:[],low=v=>String(v??"").toLowerCase();
-const data={projects:[],knowledge:[],briefs:[],upgrades:[],system:[]};let got=0;
-const add=(p,...k)=>(p.append(...k.filter(Boolean)),p);
-const out=(url,text)=>{if(!/^https:\/\//.test(url||""))return el("span",text);const k=el("a",text);k.href=url;return k};
-const items=(v,c)=>{const u=el(c?"ul":"ol");list(v).forEach(x=>u.append(el("li",x,c)));return u};
-const effect=c=>c.effect?["speed","quality","ease"].map(n=>`${n}: ${c.effect[n]?.change}`).join(", "):"";
-function go(name){const k=data.knowledge.find(x=>low(x.title)===low(name)),view=k?"knowledge":"projects";$(k?"kq":"q").value=name;$("d").value="";location.hash=view;draw()}
-const links=(label,names)=>{if(!list(names).length)return null;const p=el("p",label+" ");names.forEach((n,i)=>{const b=el("button",n,"l");b.type="button";b.onclick=()=>go(n);p.append(i?", ":"",b)});return p};
-function project(c,beaten){const a=el("article"),by=c.decision==="WORTH IT"&&beaten[low(c.tool)],r=el("div");
-  const l=add(el("div"),add(el("h3"),out(c.link,c.tool)),el("b",by?`Replaced by ${by}`:c.decision,"c "+(by?"":TONE[c.decision]||"")),el("p",c.what),el("p",c.why),links("Does:",data.knowledge.filter(k=>list(k.projects).some(p=>low(p)===low(c.tool))).map(k=>k.title)),
-    el("p",[c.job,c.depth,c.looked,c.proof&&`proof ${c.proof}`,c.standing,c.maturity,effect(c)].filter(Boolean).join(". "),"mute"));
-  return add(a,l,add(r,items(c.positives,"plus"),items(c.negatives,"minus")))}
-function practice(k,by){const a=el("article");
-  return add(a,add(el("div"),el("h3",k.title),el("b",by?`Replaced by ${by}`:k.state,"c "+(by?"":TONE[k.state]||"")),el("p",k.what),el("p",k.why_it_works),links("Projects:",k.projects),el("p",`${k.kind}, published ${k.published}. ${effect(k)}. For ${k.applies_to}.`,"mute")),
-    add(el("div"),list(k.how_to_use).length?el("b","How to use it"):null,items(k.how_to_use),items(k.limits,"minus"),el("b","Evidence"),...list(k.evidence).map(e=>add(el("p",e.says+" "),out(e.url,`${e.who}, ${e.kind}`)))))}
-function upgrade(u){return add(el("article"),add(el("div"),el("h3",u.title),el("b",u.state,"c "+(TONE[u.state]||"")),el("p",u.why),el("p","Now: "+u.now),el("p","After: "+u.after),u.reason?el("p","Decision: "+u.reason):null,links("Based on:",u.based_on)),
-  add(el("div"),items(u.steps),el("p",`Effort: ${u.effort}. Risk: ${u.risk} Undo: ${u.undo} Measure: ${u.measure}`,"mute"),el("p",effect(u),"mute")))}
-function item(i){return add(el("article"),add(el("div"),el("h4",i.headline),el("b",[i.label,i.verdict].filter(Boolean).join(", "),"c "+(i.label==="confirmed"?"g":"w")),el("p",i.what),add(el("p",null,"mute"),out(i.source,"Original source"),`, ${i.published}`)),
-  add(el("div"),el("p","Why it matters: "+i.matters),el("p",`For us, ${i.action}: ${i.for_us}`),links("Saved as:",i.stored)))}
-function brief(b){const d=add(el("div"),el("h2",b.title),el("p",b.summary,"lead"));
-  if(list(b.alerts).length){const u=el("ul",null,"alerts");b.alerts.forEach(a=>u.append(add(el("li"),el("b",KIND[a.kind]||a.kind),` ${a.text} `,a.until?`${a.kind==="offer"?"Until":"By"} ${a.until}. `:"",out(a.source,"Source"))));add(d,el("h2","Alerts"),u)}
-  for(const [part,title] of Object.entries(PARTS)){d.append(el("h2",title,"part"));let last="";
-    if(!list(b[part]).length)d.append(el("p","Nothing in this edition. "+(b.nothing?.[part]||"")));
+const data={projects:[],knowledge:[],briefs:[],upgrades:[],system:[]};let got=0,shown="";
+const add=(p,...k)=>(p.append(...k.filter(Boolean)),p),chip=v=>v?el("span",v[0],"chip "+v[1]):null,chips=(...c)=>add(el("div",null,"chips"),...c);
+const out=(url,text)=>{if(!/^https:\/\//.test(url||""))return el("span",text);const k=el("a",text);k.href=url;k.target="_blank";k.rel="noopener";return k};
+const day=v=>{const d=new Date(String(v).length===10?v+"T00:00":v+"-01T00:00");return isNaN(d)?String(v):d.toLocaleDateString("en-GB",{...(String(v).length===10?{day:"numeric"}:{}),month:"long",year:"numeric"})};
+const items=v=>{const u=el("ul");list(v).forEach(x=>u.append(el("li",x)));return list(v).length?u:null},block=(t,x)=>x?[el("h5",t),x instanceof Node?x:el("p",x)]:[];
+const more=(t,...k)=>add(el("details"),el("summary",t),...k);
+const effect=c=>c.effect?["speed","quality","ease"].map(n=>`${n} ${c.effect[n]?.change}`).join(", "):"";
+function view(){return Object.keys(VIEWS).find(v=>location.hash==="#"+v)||"brief"}
+function go(name){const k=data.knowledge.some(x=>low(x.title)===low(name)||list(x.retired).some(r=>low(r)===low(name)));$(k?"kq":"q").value=name;for(const i of ["d","pd","kd"])$(i).value="";shown="";location.hash=k?"knowledge":"projects";draw()}
+const links=names=>{const s=el("span");list(names).forEach((n,i)=>{const b=el("button",n,"l");b.type="button";b.onclick=()=>go(n);s.append(i?", ":"",b)});return s};
+const foot=(...k)=>add(el("p",null,"foot"),...k);
+function item(i){const a=add(el("article"),el("h4",i.headline));
+  if(i.replaced_by)return add(a,add(el("p","This is out of date. It was replaced by "),links([i.replaced_by]),"."),foot(out(i.source,"Original source"),`, ${day(i.published)}`));
+  return add(a,chips(chip(LABEL[i.label]),i.verdict?chip(VERDICT[i.verdict]):null),i.new?add(el("p"),el("b","New since we last told you: "),i.new):null,el("p",i.what),...block("Why it matters",i.matters),
+    add(el("div",null,"us"),el("h5","For us: "+(DO[i.action]||i.action)),el("p",i.for_us)),foot(out(i.source,"Original source"),`, ${day(i.published)}. Saved as `,links(i.stored)))}
+function brief(b){const d=add(el("div"),el("h2",b.title),el("p",b.summary,"lead")),jump=el("div",null,"jump"),to=(t,h)=>{const k=el("button",t);k.type="button";k.onclick=()=>h.scrollIntoView();jump.append(k)};d.append(jump);
+  if(list(b.alerts).length){const h=el("h2","Alerts"),u=el("ul",null,"rows");b.alerts.forEach(a=>u.append(add(el("li"),el("b",(KIND[a.kind]||a.kind)+(a.until?(a.kind==="offer"?" until ":", ")+day(a.until):"")),a.text+" ",out(a.source,"Source"))));add(d,h,add(el("div",null,"box"),u));to(`Alerts (${b.alerts.length})`,h)}
+  for(const [part,title] of Object.entries(PARTS)){const h=el("h2",title,"part "+part);d.append(h);to(`${title} (${list(b[part]).length})`,h);let last="";
+    if(!list(b[part]).length)d.append(add(el("div",null,"box"),el("p","Nothing in this edition. "+(b.nothing?.[part]||""))));
     for(const i of list(b[part])){if(i.topic!==last)d.append(el("h3",AREAS[last=i.topic]||i.topic,"domain"));d.append(item(i))}}
-  if(list(b.footnotes).length){d.append(el("h2","Early signs, not proven"));b.footnotes.forEach(n=>d.append(add(el("p",n.text+" "),out(n.source,"Source"))))}
-  if(b.learn)add(d,el("h2","Worth understanding"),el("p",b.learn));
-  if(list(b.changes).length)add(d,el("h2","What changed in the databases"),items(b.changes));return d}
-const empty=t=>el("p",t);
-function draw(){
-  const view=["brief","workbench","knowledge","projects"].find(v=>location.hash==="#"+v)||"brief";
-  for(const v of ["brief","workbench","knowledge","projects"]){$("v-"+v).hidden=v!==view;document.querySelector(`nav a[href="#${v}"]`).toggleAttribute("aria-current",v===view)}
-  const P=data.projects,K=data.knowledge,beaten={},old={};P.forEach(c=>list(c.better_than).forEach(t=>beaten[low(t)]=c.tool));K.forEach(k=>list(k.replaces).forEach(t=>old[low(t)]=k.title));
-  const q=low($("q").value.trim()),d=$("d").value,kq=low($("kq").value.trim()),A=Object.entries(AREAS);
-  const ps=P.filter(c=>(!d||c.decision===d)&&low(JSON.stringify(c)).includes(q)),ks=K.filter(k=>low(JSON.stringify(k)).includes(kq));
-  const group=(all,make)=>A.flatMap(([k,t])=>{const h=all.filter(x=>(x.area||x.topic)===k);return h.length?[el("h2",t),...h.map(make)]:[]});
+  if(list(b.footnotes).length){const u=el("ul",null,"rows");b.footnotes.forEach(n=>u.append(add(el("li",n.text+" "),out(n.source,"Source"))));add(d,el("h2","Early signs, not proven"),add(el("div",null,"box"),u))}
+  if(b.learn)add(d,el("h2","Worth understanding"),add(el("div",null,"box"),el("p",b.learn)));
+  if(list(b.changes).length)d.append(add(el("div",null,"box"),more("What changed in the databases",items(b.changes))));return d}
+function project(c,beaten){const by=c.decision==="WORTH IT"&&beaten[low(c.tool)],does=data.knowledge.filter(k=>list(k.projects).some(p=>low(p)===low(c.tool))).map(k=>k.title);
+  return add(el("article"),el("h4",c.tool),chips(by?chip([`Replaced by ${by}`,"n"]):chip(VERDICT[c.decision])),el("p",c.what),...block("Why this verdict",c.why),
+    more("Strengths and weaknesses",...block("Strengths",items(c.positives)),...block("Weaknesses",items(c.negatives)),does.length?add(el("p","Belongs to: "),links(does)):null,el("p",[c.depth&&`Checked by ${c.depth}`,c.looked&&day(c.looked),effect(c)].filter(Boolean).join(", "))),
+    foot(out(c.link,"Open the project")))}
+function practice(k,by){return add(el("article"),el("h4",k.title),chips(by?chip([`Replaced by ${by}`,"n"]):chip(STATE[k.state])),el("p",k.what),...block("Why it works",k.why_it_works),...block("How to use it",items(k.how_to_use)),
+    more("Limits and evidence",...block("Limits",items(k.limits)),el("h5","Evidence"),...list(k.evidence).map(e=>add(el("p",e.says+" "),out(e.url,e.who))),list(k.projects).length?add(el("p","Projects: "),links(k.projects)):null,el("p",`Effect: ${effect(k)}. For ${k.applies_to}.`)),
+    foot(out(k.source,"Original source"),`, ${day(k.published)}`))}
+function lesson(x){return add(el("article"),el("h4",x.title),chips(chip(["Replaced","n"])),add(el("p","Replaced by "),links([x.replaced_by]),`. ${x.why}`),...block("What stays useful",items(x.lessons)),more("What was replaced",items(x.retired)))}
+function upgrade(u){return add(el("article"),el("h4",u.title),chips(chip(STATE[u.state])),el("p",u.why),...block("Now",u.now),...block("After",u.after),...block("Decision",u.reason),
+    more("Steps, risk and way back",...block("Steps",items(u.steps)),...block("Effort",u.effort),...block("Risk",u.risk),...block("How to undo it",u.undo),...block("How we see that it helped",u.measure),add(el("p","Based on: "),links(u.based_on))))}
+const empty=t=>add(el("div",null,"box"),el("p",t));
+const fill=(s,first,all)=>s.append(...[["",first],...all].map(([v,t])=>{const o=el("option",t);o.value=v;return o}));
+fill($("d"),"All verdicts",ORDER.map(v=>[v,VERDICT[v][0]]));for(const i of ["kd","pd"])fill($(i),"All domains",Object.entries(AREAS));
+function draw(){const now=view(),names=Object.keys(VIEWS),at=names.indexOf(now);
+  for(const v of names){$("v-"+v).hidden=v!==now;const t=document.querySelector(`#tabs a[href="#${v}"]`);v===now?t.setAttribute("aria-current","page"):t.removeAttribute("aria-current")}
+  const step=(v,t)=>{if(!v)return el("span");const a=el("a",t);a.href="#"+v;return a},top=el("button","Back to top");top.type="button";top.onclick=()=>scrollTo(0,0);
+  $("end").replaceChildren(step(names[at-1],"← "+VIEWS[names[at-1]]),top,step(names[at+1],VIEWS[names[at+1]]+" →"));
+  const P=data.projects,K=data.knowledge.filter(k=>!k.retired),L=data.knowledge.filter(k=>k.retired),beaten={},old={};P.forEach(c=>list(c.better_than).forEach(t=>beaten[low(t)]=c.tool));K.forEach(k=>list(k.replaces).forEach(t=>old[low(t)]=k.title));
+  const q=low($("q").value.trim()),d=$("d").value,pd=$("pd").value,kq=low($("kq").value.trim()),kd=$("kd").value,has=(x,w)=>low(JSON.stringify(x)).includes(low(JSON.stringify(w)).slice(1,-1));
+  const ps=P.filter(c=>(!d||c.decision===d)&&(!pd||c.area===pd)&&has(c,q)),ks=K.filter(k=>(!kd||k.topic===kd)&&has(k,kq)),ls=L.filter(k=>(!kd||k.topic===kd)&&has(k,kq));
+  const group=(all,make)=>Object.entries(AREAS).flatMap(([k,t])=>{const h=all.filter(x=>(x.area||x.topic)===k);return h.length?[el("h3",t,"domain"),...h.map(make)]:[]});
   ps.sort((a,b)=>ORDER.indexOf(a.decision)-ORDER.indexOf(b.decision)||String(b.looked).localeCompare(String(a.looked)));ks.sort((a,b)=>ST.indexOf(a.state)-ST.indexOf(b.state));
   $("list").replaceChildren(...(ps.length?group(ps,c=>project(c,beaten)):[empty("No project fits.")]));
-  $("know").replaceChildren(...(ks.length?group(ks,k=>practice(k,old[low(k.title)])):[empty("No entry fits.")]));
-  const us=[...data.upgrades].sort((a,b)=>UP.indexOf(a.state)-UP.indexOf(b.state));$("upgrades").replaceChildren(...(us.length?us.map(upgrade):[empty("No upgrade is recommended yet.")]));
-  $("parts").replaceChildren(...data.system.map(p=>add(el("article"),add(el("div"),el("h3",p.part),el("p",p.uses)),add(el("div"),el("p",p.purpose),items(p.weak,"minus")))));
-  const bs=[...data.briefs].sort((a,b)=>String(b.date).localeCompare(String(a.date))),s=$("edition"),pick=s.value;s.replaceChildren(...bs.map(b=>{const o=el("option",b.date);o.value=b.date;return o}));if(bs.some(b=>b.date===pick))s.value=pick;
-  s.parentElement.hidden=!bs.length;const now=bs.find(b=>b.date===s.value);$("briefs").replaceChildren(now?brief(now):empty("The first brief appears after the first night run."));
-  if(got)$("count").textContent=`${K.length} knowledge entries, ${P.length} projects, ${data.upgrades.filter(u=>u.state==="recommended").length} upgrades to decide.`}
-for(const i of ["q","kq"])$(i).addEventListener("input",draw);for(const i of ["d","edition"])$(i).addEventListener("change",draw);addEventListener("hashchange",draw);document.querySelectorAll("form").forEach(f=>f.addEventListener("submit",e=>e.preventDefault()));
+  $("know").replaceChildren(...(ks.length||ls.length?group(ks,k=>practice(k,old[low(k.title)])):[empty("No entry fits.")]),...(ls.length?[el("h2","Lessons from replaced things"),...ls.map(lesson)]:[]));
+  const us=[...data.upgrades].sort((a,b)=>UP.indexOf(a.state)-UP.indexOf(b.state));$("upgrades").replaceChildren(...(us.length?us.map(upgrade):[empty("No upgrade is waiting.")]));
+  $("parts").replaceChildren(...data.system.map(p=>add(el("article"),el("h4",p.part),add(el("p"),el("b",p.uses+". "),p.purpose),...block("Known weaknesses",items(p.weak)))));
+  const bs=[...data.briefs].sort((a,b)=>String(b.date).localeCompare(String(a.date))),s=$("edition"),pick=s.value;s.replaceChildren(...bs.map(b=>{const o=el("option",day(b.date));o.value=b.date;return o}));if(bs.some(b=>b.date===pick))s.value=pick;
+  s.parentElement.hidden=!bs.length;const b=bs.find(b=>b.date===s.value);$("briefs").replaceChildren(b?brief(b):empty("The first brief appears after the first run."));
+  if(got)$("count").textContent=`${K.length} knowledge entries, ${P.length} projects, ${data.upgrades.filter(u=>u.state==="recommended").length} upgrades to decide`;
+  if(shown&&shown!==now||shown===""&&got)scrollTo(0,0);shown=now}
+for(const i of ["q","kq"])$(i).addEventListener("input",draw);for(const i of ["d","pd","kd","edition"])$(i).addEventListener("change",draw);addEventListener("hashchange",draw);document.querySelectorAll("form").forEach(f=>f.addEventListener("submit",e=>e.preventDefault()));
 draw();const fail=()=>{if(!got)$("count").textContent="The databases could not be loaded. Open the page while signed in, then try again."},timer=setTimeout(fail,15000);
 const db=await globalThis.claude?.use?.("db");
 if(db)for(const name of Object.keys(data))db.collection(name).onSnapshot(s=>{clearTimeout(timer);got++;data[name]=s.docs.map(x=>x.data());draw()},fail);else fail();

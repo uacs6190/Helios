@@ -53,6 +53,13 @@ One complete review is worth more than three shallow ones. What does not fit get
 
 Better than what we have for the same job: it replaces the old entry (`better` for a project, `replaces` for knowledge). A different job: keep both. Only equal: ours stays.
 
+**Outdated entries go.** When something proven has replaced an older approach, or when many entries say nearly the same, do not let them pile up:
+1. Save the better entry first, or one entry that sums up the others.
+2. `form lesson`: name the entries that go, what replaces them, and what stays useful. Keep design ideas and mistakes to avoid. Leave out versions, settings and other details of the old thing.
+3. `python3 -m scout retire FILE known.txt FOLDER`, and follow its steps in order. Store the lesson and the shortened briefs first, then delete the documents it lists, and nothing else.
+
+The replacement must be proven at least as well as what it replaces. Until then both stay.
+
 ## 6. Recommend
 
 When a proven entry would clearly help a part of our system, save an `upgrade` with `--night`: what is there now, what changes, exact steps, effort, risk, how to undo it and how to measure it. Research only recommends. It never decides and never builds.
