@@ -23,13 +23,17 @@ CLEAR, WARN, BAD, OPEN = "NOTHING SERIOUS FOUND", "CAUTION", "DANGEROUS", "CANNO
 REAL, PARTLY, HYPE = "REAL", "PARTLY", "HYPE"
 CALLS = ["AVOID", "SKIP", "WATCH", "WORTH IT"]     # from worst to best
 STATES = ("done", "could not check")
-AREAS = {"agents": "agent design, long tasks, several agents together", "reliability": "preventing and finding mistakes, evaluation, testing",
-         "security": "prompt injection, isolation, supply chain", "ai-memory": "memory, context and retrieval",
-         "claude-setup": "prompts, instruction files, skills, hooks and scripts that make Claude better",
-         "ai-tools": "tool use, servers, computer control, coding agents", "token-saving": "speed, tokens and cost",
-         "build-systems": "design, data, monitoring, delivery, automation and interface of detailed systems",
-         "leaders": "how leading teams and engineers work", "local-ai": "AI that runs on an ordinary PC", "free-apis": "free AI services",
-         "user-tools": "tools that help the person", "other": "anything else"}
+AREAS = {                                            # the domains of AI, in the order in which they are shown
+    "models": "new models and what they can do", "reasoning": "reasoning techniques and better answers at run time",
+    "agents": "agent architecture and orchestration", "long-tasks": "autonomy and long tasks", "multi-agent": "several agents together",
+    "coding": "coding agents and software engineering", "automation": "automation of workflows",
+    "reliability": "preventing and finding hallucinations and mistakes", "evaluation": "evaluation, benchmarks and testing",
+    "security": "prompt injection, isolation, supply chain",
+    "ai-memory": "memory and context", "retrieval": "retrieval and knowledge systems",
+    "claude-setup": "prompts, instruction files, skills, hooks and scripts that make Claude better",
+    "ai-tools": "tool use, MCP and computer control", "token-saving": "speed, tokens and cost",
+    "local-ai": "local models, smaller and faster models", "build-systems": "infrastructure, deployment and scaling",
+    "leaders": "how leading teams and engineers work", "free-apis": "free AI services", "user-tools": "tools that help the person", "other": "anything else"}
 MEASURES = ("speed", "quality", "ease")
 CHANGES = ("better", "same", "worse", "unknown")
 MATURITY = ("research", "tested", "in use", "established")
@@ -673,7 +677,9 @@ def read_database(text):
     """(cards, nights, broken). A card that was changed or never passed the rules is not used."""
     cards, nights, broken = [], [], []
     for name, d in documents(text):
-        if "entry" in d:                               # knowledge, briefs, upgrades and parts: see base.py
+        if "entry" in d:                               # knowledge, briefs, upgrades, parts and nights: see base.py
+            if d["entry"] == "night" and d.get("seal") == seal(d):
+                nights.append({**d, "searches": [f"{kind}: {x}" for kind, some in d["searches"].items() for x in some]})
             continue
         if isinstance(d.get("searches"), list):
             nights.append(d)

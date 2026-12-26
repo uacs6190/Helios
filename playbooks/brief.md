@@ -2,29 +2,51 @@
 
 Goal: a newsletter that teaches and leads to better work. Follow `start.md` first.
 
-It is written from the databases, so nothing gets lost between research and reading. If something important from the last days is missing there, verify and save it with `research.md` first, then write about it.
+It is written from the databases, so nothing gets lost between research and reading. If something important is missing there, verify and save it with `research.md` first, then write about it.
+
+## Order
+
+The program checks that all parts are there. Inside each part, items are grouped by domain, and every group has its heading, so that the reader always knows which field of AI an item belongs to. `form brief` shows the domains.
+
+1. **Alerts:** short heads-ups, no analysis.
+2. **News:** what was released or happened in the last 14 days.
+3. **Research and papers:** techniques, studies and best practices.
+4. **Projects:** repositories and tools, with their verdict.
+
+After that come early signs, one thing to learn, and what changed in the databases.
+
+## Alerts
+
+One or two sentences: what it is, who gets it, until when, what to do. They need no entry in a database.
+- `offer`: extra usage, free access or a trial for something we use or could use
+- `deadline`: something is switched off, or a decision is due
+- `change`: a default or a limit that changes how we work
+- `security`: an update that should be installed now
+
+Give the last day under `until` whenever the source names one. Repeat an alert only while it still holds.
 
 ## Choose
 
-- Everything saved or changed since the last brief, and important events in AI from these days.
-- Order by value for our system and for long-term knowledge, not by fame.
-- Few strong items beat many. No filler when little happened.
-- Leave out: marketing, small product updates, funding, opinions without evidence, and anything an earlier brief already had.
-- Old and still excellent is welcome when it is new to us. Say so under `late`.
+For each item ask: what will the reader do or understand differently? If there is no answer, leave it out.
+
+- Order by value for our system and for long-term knowledge, not by fame. Few strong items beat many.
+- **News** is about new abilities, important releases and events. Say what is possible now that was not possible before.
+- **Research and projects** may be older when they are proven and new to us. Practical value counts, not age.
+- A part with nothing good stays empty, and `nothing` says what was searched. Never leave a part out because it was not searched.
+- Leave out: things that stayed the same, small differences in price or score, small product updates, marketing, funding, opinions without evidence, and anything an earlier brief already had.
 
 ## Write each item
 
-1. **What happened:** the original source, in plain words. Explain new terms briefly.
-2. **Why it matters:** what became faster, better or easier, by how much, measured by whom.
-3. **For us:** use it, try it, watch it or ignore it, and where it would fit in our system.
+1. **What happened:** the original source, in plain words. For research: the technique, compared with what, and how large the gain is. For a project: what it does and what was found in it.
+2. **Why it matters:** what became faster, better or easier, measured by whom, and the limits.
+3. **For us:** where it fits in our system. `action` says use, try, watch or know.
 4. **Label:** `confirmed` when someone without ties to the makers showed it, otherwise `company claim`.
 
 Unproven but interesting things go to the footnotes: a few sentences each.
 `learn` explains one idea from this edition well enough to use it.
-`changes` lists what was added, replaced or dropped in the databases.
 
 ## Check and store
 
-`python3 -m scout form brief`, then `python3 -m scout save brief FILE known.txt`. It refuses old news, repeated sources, and items that are not saved in a database. Store it in `briefs` under its date.
+`python3 -m scout form brief`, then `python3 -m scout save brief FILE known.txt`. Store it in `briefs` under its date.
 
-Then send the brief in the chat: a summary that can be read in 30 seconds, then the items grouped by topic with links, footnotes, and the upgrades that wait for a decision.
+Then send it in the chat in the same order: a summary that can be read in 30 seconds, alerts, then the three parts with a heading for each domain and links, and last the upgrades that wait for a decision.

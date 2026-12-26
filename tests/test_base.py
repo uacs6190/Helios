@@ -22,8 +22,10 @@ def full():
     k = b.knowledge(know(), db(), DAY); return k, b.part(PART, db(), DAY), card("x/y"), card("w/z", "WATCH")
 def item(**k):
     return dict({"headline": "A new way to check quotes", "topic": "reliability", "what": "A group published a way to check every quote with code.", "matters": "It removes one kind of mistake.",
-                 "for_us": "We can add it to our reviews.", "label": "confirmed", "source": "https://paper.example.org/1", "published": "2001-01-15", "late": "", "stored": ["Check quotes with code"]}, **k)
-def news(**k): return dict({"date": "2001-01-20", "title": "Quotes and tools", "summary": "One useful finding this week, and nothing else that changes our work.", "items": [item()], "footnotes": [], "learn": "", "changes": []}, **k)
+                 "for_us": "We can add it to our reviews.", "label": "confirmed", "source": "https://paper.example.org/1", "published": "2001-01-15", "action": "use", "stored": ["Check quotes with code"]}, **k)
+WHY = "The usual places were searched, and nothing new was good enough for us."
+def told(**k): return item(**dict({"source": "https://github.com/x/y", "stored": ["x/y"]}, **k))
+def news(**k): return dict({"date": "2001-01-20", "title": "Quotes and tools", "summary": "One useful finding this week, and nothing else that changes our work.", "news": [item()], "research": [], "projects": [], "nothing": {"research": WHY, "projects": WHY}, "alerts": [], "footnotes": [], "learn": "", "changes": []}, **k)
 def up(**k):
     return dict({"title": "Check quotes in reviews", "based_on": ["Check quotes with code"], "part": "Main assistant", "now": "quotes are trusted", "after": "quotes are searched", "why": "it removes invented quotes",
                  "steps": ["add the search step"], "effort": "hours", "risk": "small", "undo": "remove the step", "measure": "count invented quotes", "effect": EFFECT(quality="better"), "applies_to": "any model", "state": "recommended", "reason": ""}, **k)
@@ -74,14 +76,42 @@ def test_replaced_knowledge_is_marked():
 
 def test_the_brief_is_tied_to_the_databases():
     k, p, c, w = full(); d = db(k, p, c, w)
-    assert b.brief(news(), d, DAY) and b.brief(news(items=[]), d, DAY)
+    assert b.brief(news(), d, DAY)
     for change, text in ((dict(stored=[]), "store it"), (dict(stored=["not there"]), "store it"), (dict(published="2000-12-01"), "not news"), (dict(published="2001-01-25"), "real date"),
-                         (dict(label="unproven"), "footnotes"), (dict(source="x"), "https"), (dict(for_us=""), "for_us")):
-        no(lambda: b.brief(news(items=[item(**change)]), d, DAY), text)
-    assert b.brief(news(items=[item(published="2000-12-01", late="we had missed this standard")]), d, DAY)
+                         (dict(label="unproven"), "footnotes"), (dict(source="x"), "https"), (dict(for_us=""), "for_us"), (dict(action="ignore"), "action")):
+        no(lambda: b.brief(news(news=[item(**change)]), d, DAY), text)
     old = b.brief(news(date="2001-01-17"), d, DAY); no(lambda: b.brief(news(), db(k, p, c, w, old), DAY), "earlier brief")
     no(lambda: b.brief(news(footnotes=[{"text": "x" * 700, "source": "https://a.example.com", "stored": ["x/y"]}]), d, DAY), "few sentences")
     no(lambda: b.brief(news(footnotes=[{"text": "An early result that may matter later.", "source": "https://a.example.com", "stored": ["nope"]}]), d, DAY), "database first")
+
+def test_a_brief_has_news_research_and_projects():
+    k, p, c, w = full(); d = db(k, p, c, w)
+    for part in b.SECTIONS: no(lambda: b.brief(news(**{"news": [], "nothing": {x: WHY for x in b.SECTIONS if x != part}}), d, DAY), f"{part}: empty")
+    old = dict(published="1999-01-01"); assert b.brief(news(research=[item(**old, source="https://paper.example.org/2")], projects=[told(**old)]), d, DAY)["projects"][0]["verdict"] == "WORTH IT"
+    no(lambda: b.brief(news(research=[told()]), d, DAY), "research.1: store it in the knowledge"); no(lambda: b.brief(news(projects=[item()]), d, DAY), "projects.1: store it in the projects")
+
+def test_items_are_grouped_by_domain():
+    d = db(*full()); mixed = [item(topic=t, source=f"https://a.example.com/{n}") for n, t in enumerate(("security", "models", "security", "agents"))]
+    assert [i["topic"] for i in b.brief(news(news=mixed), d, DAY)["news"]] == ["models", "agents", "security", "security"]
+
+def test_alerts_are_short_and_still_valid():
+    d = db(*full()); a = {"kind": "offer", "text": "Twice the usage for a short time, a good moment for heavy work.", "until": "2001-01-31", "source": "https://a.example.com"}
+    assert b.brief(news(alerts=[a]), d, DAY)["alerts"] == [a] and b.brief(news(alerts=[dict(a, kind="change", until="")]), d, DAY)
+    for change, text in ((dict(until="2001-01-19"), "not over yet"), (dict(until="soon"), "real date"), (dict(kind="deadline", until=""), "last day"), (dict(text="x" * 301), "one or two sentences"), (dict(kind="news"), "from the list"), (dict(source=""), "https")):
+        no(lambda: b.brief(news(alerts=[dict(a, **change)]), d, DAY), text)
+
+def test_a_run_covers_all_three_kinds_and_the_leaders():
+    data = full(); d = db(*data); r = {"night": "2001-01-20", "area": "reliability", "leading": ["x/y", "w/z", "Check quotes with code"], "searches": {"news": ["news of the week"], "research": ["papers on quotes"], "projects": ["most used tools"]}}
+    done = b.night(r, d, DAY); assert "projects: most used tools" in b.overview(wrap(*data, done), DAY)
+    for part in b.SECTIONS: no(lambda: b.night(dict(r, searches=dict(r["searches"], **{part: []})), d, DAY), f"searches.{part}")
+    no(lambda: b.night(dict(r, leading=["x/y"]), d, DAY), "at least three"); no(lambda: b.night(dict(r, leading=["x/y", "w/z", "famous/one"]), d, DAY), "in no database"); no(lambda: b.night(dict(r, night="x"), d, DAY), "night and area")
+    changed = dict(done, area="other things"); assert "most used tools" not in g.history(wrap(changed), DAY) and b.overview(wrap(changed), DAY).startswith("PROBLEM")
+
+def test_the_page_knows_every_domain():
+    page = Path(__file__).parents[1] / "page/index.html"
+    if page.exists():
+        known = page.read_text(encoding="utf-8").split("const AREAS={")[1].split("};")[0]
+        assert [k.strip('"') for k in __import__("re").findall(r'(?:^|,)("?[a-z-]+"?):"', known)] == list(g.AREAS)
 
 def test_upgrades_need_proof_and_a_decision():
     k, p, c, w = full(); d = db(k, p, c, w); weak = b.knowledge(know(title="Early idea", state="experimental"), db(), DAY)

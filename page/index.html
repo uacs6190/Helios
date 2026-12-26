@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>Scout</title>
-<meta name="claude:search" content="An AI engineering brief and workbench in four views. Brief shows recent developments and what they mean. Workbench lists upgrades to decide and the parts of the current system. Knowledge holds best practices and research with evidence and steps. Projects is a searchable catalogue of reviewed tools with positives and negatives.">
+<meta name="claude:search" content="An AI engineering brief and workbench in four views. Brief shows alerts, news, research and projects, grouped by domain of AI. Workbench lists upgrades to decide and the parts of the current system. Knowledge holds best practices and research with evidence and steps. Projects is a searchable catalogue of reviewed tools with positives and negatives.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#10191e);--ink:light-dark(#121212,#eef2f4);--soft:light-dark(#e3ecf0,#1b2a32);--mute:light-dark(#4a5a63,#a9bac3);--good:light-dark(#0d6b3f,#6fd6a0);--watch:light-dark(#2e6f8e,#8cc7e3);--bad:light-dark(#c20d08,#ff8a80)}
@@ -15,6 +15,7 @@ form{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}input,select{font:16px 
 main{padding:0 16px 48px}article{padding:18px 0;border-top:1px solid var(--soft);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 32px}
 ul{margin:0;padding:0;list-style:none}li{padding-left:20px;text-indent:-20px;margin-bottom:4px}.plus::before{content:"+";color:var(--good);font-weight:700;display:inline-block;width:20px;text-indent:0}.minus::before{content:"−";color:var(--bad);font-weight:700;display:inline-block;width:20px;text-indent:0}
 b.c{font-size:14px}.g{color:var(--good)}.w{color:var(--watch)}.b{color:var(--bad)}a{color:inherit}
+header>*{max-width:1068px}header>p{margin-inline:auto;max-width:1068px}h2.part{font-size:32px;margin-top:56px}h3.domain{margin:28px 0 8px;color:var(--watch)}h4{font-size:18px;margin:0}.alerts li{padding:12px 16px;text-indent:0;margin-bottom:8px;background:var(--soft);border-radius:4px}
 @media(max-width:640px){article{grid-template-columns:minmax(0,1fr)}h1{font-size:34px}}
 nav{display:flex;flex-wrap:wrap;gap:4px 20px;margin-top:20px}nav a{min-height:44px;display:flex;align-items:center;text-decoration:none;font-weight:600;border-bottom:3px solid transparent}nav a[aria-current]{border-color:var(--bad)}
 section>p.lead{font-size:18px;max-width:70ch}ol{margin:4px 0;padding-left:22px}ol li{padding:0;text-indent:0}[hidden]{display:none}button.l{font:inherit;background:none;border:0;padding:0;color:var(--watch);text-decoration:underline;cursor:pointer;text-align:start;min-height:28px}select{max-width:100%}
@@ -29,7 +30,8 @@ section>p.lead{font-size:18px;max-width:70ch}ol{margin:4px 0;padding-left:22px}o
 </main>
 <script type="module">
 {
-const AREAS={agents:"Agents and long tasks",reliability:"Reliability and evaluation",security:"Security","ai-memory":"Memory, context and retrieval","claude-setup":"Prompts, skills and setup","ai-tools":"Tools for the AI","token-saving":"Speed, tokens and cost","build-systems":"Building systems",leaders:"How leading teams work","local-ai":"AI on an ordinary PC","free-apis":"Free AI services","user-tools":"Tools for the person",other:"Everything else"};
+const AREAS={models:"New models",reasoning:"Reasoning",agents:"Agent architecture","long-tasks":"Autonomy and long tasks","multi-agent":"Several agents together",coding:"Coding agents and software engineering",automation:"Workflow automation",reliability:"Reliability and hallucinations",evaluation:"Evaluation and testing",security:"Security","ai-memory":"Memory and context",retrieval:"Retrieval and knowledge","claude-setup":"Prompts, skills and Claude setup","ai-tools":"Tool use, MCP and computer control","token-saving":"Speed, tokens and cost","local-ai":"Local models","build-systems":"Infrastructure and deployment",leaders:"How leading teams work","free-apis":"Free AI services","user-tools":"Tools for the person",other:"Everything else"};
+const PARTS={news:"News",research:"Research and papers",projects:"Projects"},KIND={offer:"Offer",deadline:"Deadline",change:"Change",security:"Security"};
 const ORDER=["WORTH IT","WATCH","WAITING","PASSED","SKIP","AVOID"],TONE={"WORTH IT":"g",WATCH:"w",WAITING:"w",AVOID:"b",established:"g","in use":"g",tested:"w",recommended:"w",approved:"g",done:"g",dropped:"b"},ST=["established","in use","tested","experimental","outdated"],UP=["recommended","approved","done","dropped"];
 const $=i=>document.getElementById(i),el=(t,x,c)=>{const e=document.createElement(t);if(x!=null)e.textContent=String(x);if(c)e.className=c;return e},list=v=>Array.isArray(v)?v:[],low=v=>String(v??"").toLowerCase();
 const data={projects:[],knowledge:[],briefs:[],upgrades:[],system:[]};let got=0;
@@ -48,11 +50,15 @@ function practice(k,by){const a=el("article");
     add(el("div"),list(k.how_to_use).length?el("b","How to use it"):null,items(k.how_to_use),items(k.limits,"minus"),el("b","Evidence"),...list(k.evidence).map(e=>add(el("p",e.says+" "),out(e.url,`${e.who}, ${e.kind}`)))))}
 function upgrade(u){return add(el("article"),add(el("div"),el("h3",u.title),el("b",u.state,"c "+(TONE[u.state]||"")),el("p",u.why),el("p","Now: "+u.now),el("p","After: "+u.after),u.reason?el("p","Decision: "+u.reason):null,links("Based on:",u.based_on)),
   add(el("div"),items(u.steps),el("p",`Effort: ${u.effort}. Risk: ${u.risk} Undo: ${u.undo} Measure: ${u.measure}`,"mute"),el("p",effect(u),"mute")))}
-function brief(b){const d=add(el("div"),el("h2",b.title),el("p",b.summary,"lead"));let last="";
-  for(const i of [...list(b.items)].sort((x,y)=>Object.keys(AREAS).indexOf(x.topic)-Object.keys(AREAS).indexOf(y.topic))){if(i.topic!==last)d.append(el("h2",AREAS[last=i.topic]||i.topic));
-    d.append(add(el("article"),add(el("div"),el("h3",i.headline),el("b",i.label,"c "+(i.label==="confirmed"?"g":"w")),el("p",i.what),add(el("p",null,"mute"),out(i.source,"Original source"),`, ${i.published}`)),add(el("div"),el("p","Why it matters: "+i.matters),el("p","For us: "+i.for_us),links("Saved as:",i.stored))))}
-  if(b.learn)add(d,el("h2","Worth understanding"),el("p",b.learn));
+function item(i){return add(el("article"),add(el("div"),el("h4",i.headline),el("b",[i.label,i.verdict].filter(Boolean).join(", "),"c "+(i.label==="confirmed"?"g":"w")),el("p",i.what),add(el("p",null,"mute"),out(i.source,"Original source"),`, ${i.published}`)),
+  add(el("div"),el("p","Why it matters: "+i.matters),el("p",`For us, ${i.action}: ${i.for_us}`),links("Saved as:",i.stored)))}
+function brief(b){const d=add(el("div"),el("h2",b.title),el("p",b.summary,"lead"));
+  if(list(b.alerts).length){const u=el("ul",null,"alerts");b.alerts.forEach(a=>u.append(add(el("li"),el("b",KIND[a.kind]||a.kind),` ${a.text} `,a.until?`${a.kind==="offer"?"Until":"By"} ${a.until}. `:"",out(a.source,"Source"))));add(d,el("h2","Alerts"),u)}
+  for(const [part,title] of Object.entries(PARTS)){d.append(el("h2",title,"part"));let last="";
+    if(!list(b[part]).length)d.append(el("p","Nothing in this edition. "+(b.nothing?.[part]||"")));
+    for(const i of list(b[part])){if(i.topic!==last)d.append(el("h3",AREAS[last=i.topic]||i.topic,"domain"));d.append(item(i))}}
   if(list(b.footnotes).length){d.append(el("h2","Early signs, not proven"));b.footnotes.forEach(n=>d.append(add(el("p",n.text+" "),out(n.source,"Source"))))}
+  if(b.learn)add(d,el("h2","Worth understanding"),el("p",b.learn));
   if(list(b.changes).length)add(d,el("h2","What changed in the databases"),items(b.changes));return d}
 const empty=t=>el("p",t);
 function draw(){

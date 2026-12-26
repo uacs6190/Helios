@@ -8,7 +8,11 @@ Three questions decide everything, for the person and for the AI: is it faster, 
 
 The overview names topics without an established practice. While there are any, spend most of the run on **the baseline**: what do experienced teams really do here, and what is proven? Age does not matter, only value. After that, look mainly for what is new and for entries that are out of date.
 
-Take one or two topics for each run. Do not repeat the searches of the last nights.
+Take one or two domains for each run. Do not repeat the searches of the last nights.
+
+**Start with the leaders of the domain.** Before anything else, list the projects and papers that most people use and that respected engineers build or recommend. Every one of them gets an entry, also when it is rejected, so that the reason is known. A famous project that is missing in the databases is a gap to close first.
+
+Every run searches for all three: news, research and papers, projects. A run that found only news is not finished.
 
 ## 2. Search like a person
 
@@ -55,6 +59,6 @@ When a proven entry would clearly help a part of our system, save an `upgrade` w
 
 ## 7. Finish
 
-Store after each finished entry, not only at the end. Save the night to `nights/DATE`: `{"night": "YYYY-MM-DD", "area": "topics", "searches": ["..."]}`.
+Store after each finished entry, not only at the end. Then record the run: `form night`, `save night FILE known.txt`, and store it in `nights` under its date. It is refused when one of the three kinds was not searched, or when the leaders of the domain are not stored.
 
 Report in a few lines: what was kept, replaced and rejected and why, any danger, any new upgrade, what could not be checked, and how many searches and pages were used. The full story belongs in the brief.
