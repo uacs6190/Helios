@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Scout</title>
+<meta name="claude:search" content="An AI engineering brief and workbench in four views. Brief shows recent developments and what they mean. Workbench lists upgrades to decide and the parts of the current system. Knowledge holds best practices and research with evidence and steps. Projects is a searchable catalogue of reviewed tools with positives and negatives.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#10191e);--ink:light-dark(#121212,#eef2f4);--soft:light-dark(#e3ecf0,#1b2a32);--mute:light-dark(#4a5a63,#a9bac3);--good:light-dark(#0d6b3f,#6fd6a0);--watch:light-dark(#2e6f8e,#8cc7e3);--bad:light-dark(#c20d08,#ff8a80)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-wrap:anywhere}
+header{background:var(--soft);padding:32px 16px}header>*,main{max-width:1100px;margin-inline:auto}
+h1{font:600 42px/1.05 "Source Serif 4",Georgia,serif;margin-block:0 8px}h2{font:600 26px/1.15 "Source Serif 4",Georgia,serif;margin:40px 0 4px}h3{font-size:18px;margin:0}
+p{margin:6px 0;max-width:70ch}.mute{color:var(--mute);font-size:14px}
+form{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}input,select{font:16px Inter,system-ui,sans-serif;min-height:44px;padding:8px 12px;border:1px solid var(--mute);border-radius:4px;background:var(--bg);color:var(--ink)}input{flex:1 1 220px}
+:focus-visible{outline:3px solid var(--watch);outline-offset:2px}
+main{padding:0 16px 48px}article{padding:18px 0;border-top:1px solid var(--soft);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 32px}
+ul{margin:0;padding:0;list-style:none}li{padding-left:20px;text-indent:-20px;margin-bottom:4px}.plus::before{content:"+";color:var(--good);font-weight:700;display:inline-block;width:20px;text-indent:0}.minus::before{content:"−";color:var(--bad);font-weight:700;display:inline-block;width:20px;text-indent:0}
+b.c{font-size:14px}.g{color:var(--good)}.w{color:var(--watch)}.b{color:var(--bad)}a{color:inherit}
+@media(max-width:640px){article{grid-template-columns:minmax(0,1fr)}h1{font-size:34px}}
+nav{display:flex;flex-wrap:wrap;gap:4px 20px;margin-top:20px}nav a{min-height:44px;display:flex;align-items:center;text-decoration:none;font-weight:600;border-bottom:3px solid transparent}nav a[aria-current]{border-color:var(--bad)}
+section>p.lead{font-size:18px;max-width:70ch}ol{margin:4px 0;padding-left:22px}ol li{padding:0;text-indent:0}[hidden]{display:none}button.l{font:inherit;background:none;border:0;padding:0;color:var(--watch);text-decoration:underline;cursor:pointer;text-align:start;min-height:28px}select{max-width:100%}
+</style></head><body>
+<header><h1>Scout</h1><p id="count">Loading…</p>
+<nav aria-label="Views"><a href="#brief">Brief</a><a href="#workbench">Workbench</a><a href="#knowledge">Knowledge</a><a href="#projects">Projects</a></nav></header>
+<main>
+<section id="v-brief"><label>Edition <select id="edition"></select></label><div id="briefs"></div></section>
+<section id="v-workbench"><h2>Upgrades</h2><div id="upgrades"></div><h2>Our system now</h2><div id="parts"></div></section>
+<section id="v-knowledge"><form><input id="kq" type="search" placeholder="Search practices and research" aria-label="Search knowledge"></form><div id="know"></div></section>
+<section id="v-projects"><form><input id="q" type="search" placeholder="Search a name or a word" aria-label="Search projects"><select id="d" aria-label="Verdict"><option value="">All verdicts</option><option>WORTH IT</option><option>WATCH</option><option>WAITING</option><option>PASSED</option><option>SKIP</option><option>AVOID</option></select></form><div id="list"></div></section>
+</main>
+<script type="module">
+{
+const AREAS={agents:"Agents and long tasks",reliability:"Reliability and evaluation",security:"Security","ai-memory":"Memory, context and retrieval","claude-setup":"Prompts, skills and setup","ai-tools":"Tools for the AI","token-saving":"Speed, tokens and cost","build-systems":"Building systems",leaders:"How leading teams work","local-ai":"AI on an ordinary PC","free-apis":"Free AI services","user-tools":"Tools for the person",other:"Everything else"};
+const ORDER=["WORTH IT","WATCH","WAITING","PASSED","SKIP","AVOID"],TONE={"WORTH IT":"g",WATCH:"w",WAITING:"w",AVOID:"b",established:"g","in use":"g",tested:"w",recommended:"w",approved:"g",done:"g",dropped:"b"},ST=["established","in use","tested","experimental","outdated"],UP=["recommended","approved","done","dropped"];
+const $=i=>document.getElementById(i),el=(t,x,c)=>{const e=document.createElement(t);if(x!=null)e.textContent=String(x);if(c)e.className=c;return e},list=v=>Array.isArray(v)?v:[],low=v=>String(v??"").toLowerCase();
+const data={projects:[],knowledge:[],briefs:[],upgrades:[],system:[]};let got=0;
+const add=(p,...k)=>(p.append(...k.filter(Boolean)),p);
+const out=(url,text)=>{if(!/^https:\/\//.test(url||""))return el("span",text);const k=el("a",text);k.href=url;return k};
+const items=(v,c)=>{const u=el(c?"ul":"ol");list(v).forEach(x=>u.append(el("li",x,c)));return u};
+const effect=c=>c.effect?["speed","quality","ease"].map(n=>`${n}: ${c.effect[n]?.change}`).join(", "):"";
+function go(name){const k=data.knowledge.find(x=>low(x.title)===low(name)),view=k?"knowledge":"projects";$(k?"kq":"q").value=name;$("d").value="";location.hash=view;draw()}
+const links=(label,names)=>{if(!list(names).length)return null;const p=el("p",label+" ");names.forEach((n,i)=>{const b=el("button",n,"l");b.type="button";b.onclick=()=>go(n);p.append(i?", ":"",b)});return p};
+function project(c,beaten){const a=el("article"),by=c.decision==="WORTH IT"&&beaten[low(c.tool)],r=el("div");
+  const l=add(el("div"),add(el("h3"),out(c.link,c.tool)),el("b",by?`Replaced by ${by}`:c.decision,"c "+(by?"":TONE[c.decision]||"")),el("p",c.what),el("p",c.why),links("Does:",data.knowledge.filter(k=>list(k.projects).some(p=>low(p)===low(c.tool))).map(k=>k.title)),
+    el("p",[c.job,c.depth,c.looked,c.proof&&`proof ${c.proof}`,c.standing,c.maturity,effect(c)].filter(Boolean).join(". "),"mute"));
+  return add(a,l,add(r,items(c.positives,"plus"),items(c.negatives,"minus")))}
+function practice(k,by){const a=el("article");
+  return add(a,add(el("div"),el("h3",k.title),el("b",by?`Replaced by ${by}`:k.state,"c "+(by?"":TONE[k.state]||"")),el("p",k.what),el("p",k.why_it_works),links("Projects:",k.projects),el("p",`${k.kind}, published ${k.published}. ${effect(k)}. For ${k.applies_to}.`,"mute")),
+    add(el("div"),list(k.how_to_use).length?el("b","How to use it"):null,items(k.how_to_use),items(k.limits,"minus"),el("b","Evidence"),...list(k.evidence).map(e=>add(el("p",e.says+" "),out(e.url,`${e.who}, ${e.kind}`)))))}
+function upgrade(u){return add(el("article"),add(el("div"),el("h3",u.title),el("b",u.state,"c "+(TONE[u.state]||"")),el("p",u.why),el("p","Now: "+u.now),el("p","After: "+u.after),u.reason?el("p","Decision: "+u.reason):null,links("Based on:",u.based_on)),
+  add(el("div"),items(u.steps),el("p",`Effort: ${u.effort}. Risk: ${u.risk} Undo: ${u.undo} Measure: ${u.measure}`,"mute"),el("p",effect(u),"mute")))}
+function brief(b){const d=add(el("div"),el("h2",b.title),el("p",b.summary,"lead"));let last="";
+  for(const i of [...list(b.items)].sort((x,y)=>Object.keys(AREAS).indexOf(x.topic)-Object.keys(AREAS).indexOf(y.topic))){if(i.topic!==last)d.append(el("h2",AREAS[last=i.topic]||i.topic));
+    d.append(add(el("article"),add(el("div"),el("h3",i.headline),el("b",i.label,"c "+(i.label==="confirmed"?"g":"w")),el("p",i.what),add(el("p",null,"mute"),out(i.source,"Original source"),`, ${i.published}`)),add(el("div"),el("p","Why it matters: "+i.matters),el("p","For us: "+i.for_us),links("Saved as:",i.stored))))}
+  if(b.learn)add(d,el("h2","Worth understanding"),el("p",b.learn));
+  if(list(b.footnotes).length){d.append(el("h2","Early signs, not proven"));b.footnotes.forEach(n=>d.append(add(el("p",n.text+" "),out(n.source,"Source"))))}
+  if(list(b.changes).length)add(d,el("h2","What changed in the databases"),items(b.changes));return d}
+const empty=t=>el("p",t);
+function draw(){
+  const view=["brief","workbench","knowledge","projects"].find(v=>location.hash==="#"+v)||"brief";
+  for(const v of ["brief","workbench","knowledge","projects"]){$("v-"+v).hidden=v!==view;document.querySelector(`nav a[href="#${v}"]`).toggleAttribute("aria-current",v===view)}
+  const P=data.projects,K=data.knowledge,beaten={},old={};P.forEach(c=>list(c.better_than).forEach(t=>beaten[low(t)]=c.tool));K.forEach(k=>list(k.replaces).forEach(t=>old[low(t)]=k.title));
+  const q=low($("q").value.trim()),d=$("d").value,kq=low($("kq").value.trim()),A=Object.entries(AREAS);
+  const ps=P.filter(c=>(!d||c.decision===d)&&low(JSON.stringify(c)).includes(q)),ks=K.filter(k=>low(JSON.stringify(k)).includes(kq));
+  const group=(all,make)=>A.flatMap(([k,t])=>{const h=all.filter(x=>(x.area||x.topic)===k);return h.length?[el("h2",t),...h.map(make)]:[]});
+  ps.sort((a,b)=>ORDER.indexOf(a.decision)-ORDER.indexOf(b.decision)||String(b.looked).localeCompare(String(a.looked)));ks.sort((a,b)=>ST.indexOf(a.state)-ST.indexOf(b.state));
+  $("list").replaceChildren(...(ps.length?group(ps,c=>project(c,beaten)):[empty("No project fits.")]));
+  $("know").replaceChildren(...(ks.length?group(ks,k=>practice(k,old[low(k.title)])):[empty("No entry fits.")]));
+  const us=[...data.upgrades].sort((a,b)=>UP.indexOf(a.state)-UP.indexOf(b.state));$("upgrades").replaceChildren(...(us.length?us.map(upgrade):[empty("No upgrade is recommended yet.")]));
+  $("parts").replaceChildren(...data.system.map(p=>add(el("article"),add(el("div"),el("h3",p.part),el("p",p.uses)),add(el("div"),el("p",p.purpose),items(p.weak,"minus")))));
+  const bs=[...data.briefs].sort((a,b)=>String(b.date).localeCompare(String(a.date))),s=$("edition"),pick=s.value;s.replaceChildren(...bs.map(b=>{const o=el("option",b.date);o.value=b.date;return o}));if(bs.some(b=>b.date===pick))s.value=pick;
+  s.parentElement.hidden=!bs.length;const now=bs.find(b=>b.date===s.value);$("briefs").replaceChildren(now?brief(now):empty("The first brief appears after the first night run."));
+  if(got)$("count").textContent=`${K.length} knowledge entries, ${P.length} projects, ${data.upgrades.filter(u=>u.state==="recommended").length} upgrades to decide.`}
+for(const i of ["q","kq"])$(i).addEventListener("input",draw);for(const i of ["d","edition"])$(i).addEventListener("change",draw);addEventListener("hashchange",draw);document.querySelectorAll("form").forEach(f=>f.addEventListener("submit",e=>e.preventDefault()));
+draw();const fail=()=>{if(!got)$("count").textContent="The databases could not be loaded. Open the page while signed in, then try again."},timer=setTimeout(fail,15000);
+const db=await globalThis.claude?.use?.("db");
+if(db)for(const name of Object.keys(data))db.collection(name).onSnapshot(s=>{clearTimeout(timer);got++;data[name]=s.docs.map(x=>x.data());draw()},fail);else fail();
+}
+</script></body></html>

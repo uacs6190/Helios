@@ -1,0 +1,762 @@
+"""The rules around a review. Claude finds, reads and decides. This file makes sure that no check was skipped, that quotes
+are real, and that a verdict is not better than its evidence. It never runs anything from a project."""
+import hashlib
+import json
+import os
+import re
+import stat
+import subprocess
+from datetime import date, timedelta
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from . import checks
+from .archive import LimitExceeded, _Reader
+from .collect import Collector, dependencies, parse_repo, readme_of
+from .evidence import CODE, Item, around
+from .model import CAUTION, DANGER, LEAD, Artifact, Limits, Subject
+from .net import Net
+from .verify import COMMENT, MEASURED, locate, squash
+
+AGAIN_AFTER = 60                                   # days before the same tool may be judged again
+CLEAR, WARN, BAD, OPEN = "NOTHING SERIOUS FOUND", "CAUTION", "DANGEROUS", "CANNOT TELL"
+REAL, PARTLY, HYPE = "REAL", "PARTLY", "HYPE"
+CALLS = ["AVOID", "SKIP", "WATCH", "WORTH IT"]     # from worst to best
+STATES = ("done", "could not check")
+AREAS = {"agents": "agent design, long tasks, several agents together", "reliability": "preventing and finding mistakes, evaluation, testing",
+         "security": "prompt injection, isolation, supply chain", "ai-memory": "memory, context and retrieval",
+         "claude-setup": "prompts, instruction files, skills, hooks and scripts that make Claude better",
+         "ai-tools": "tool use, servers, computer control, coding agents", "token-saving": "speed, tokens and cost",
+         "build-systems": "design, data, monitoring, delivery, automation and interface of detailed systems",
+         "leaders": "how leading teams and engineers work", "local-ai": "AI that runs on an ordinary PC", "free-apis": "free AI services",
+         "user-tools": "tools that help the person", "other": "anything else"}
+MEASURES = ("speed", "quality", "ease")
+CHANGES = ("better", "same", "worse", "unknown")
+MATURITY = ("research", "tested", "in use", "established")
+APPLIES = ("any model", "Claude", "other models only")
+STANDING = ("standard", "established", "new", "niche", "unknown")      # how it stands in its field, with a source under used_by
+MADE = ("yes", "partly", "no")
+SHORT = ("PASSED", "WAITING")                       # looked at but not reviewed in full
+VERSUS = ("better", "similar", "worse", "different job")
+
+CODE_CHECKS = {
+    "identity": "Is this the original project, and not a copy or a look-alike?",
+    "owner": "Who is behind it, how old is it, and did the owner change?",
+    "install": "What runs during installation?",
+    "downloads": "What does it fetch later, and is it checked? Were ready-made programs built from this code?",
+    "hidden": "Is anything encoded, scrambled or missing its source?",
+    "reach": "Which passwords, files, screens or rights can it reach?",
+    "data_leaving": "Which addresses does it contact, and what is sent?",
+    "agent_risk": "Can text it reads make it act? Are local ports open without a password?",
+    "known_bad": "Known vulnerabilities, malware reports and problems in its dependencies",
+    "new_or_wrapper": "What is really new, and what is only wrapped?",
+    "independent_proof": "Who without ties to the author tested it?",
+    "complaints": "What goes wrong for people, and is it answered?",
+    "popularity": "Do stars, forks and issues fit together? This is never proof",
+    "craft": "Is it made properly? Tests, handling of errors, releases, documentation, answers to security reports",
+    "used_by": "Which known teams or professionals really use it, and what is the usual choice in this field?",
+    "windows": "Windows support and difficulty of the setup",
+    "cost": "Real cost and limits",
+    "licence": "What the licence allows",
+    "upkeep": "How many people carry it, and is it maintained?",
+    "exit": "How easily can it be removed again, with the data?"}
+SERVICE_CHECKS = {
+    "identity": "Is this the real provider, and not a reseller or a look-alike?",
+    "owner": "Who is behind it, and how does it pay for the free offer?",
+    "data_use": "Who sees the data, how long is it kept, and is it used for training?",
+    "account": "What does signing up require? Card, phone, identity?",
+    "limits": "The true limits: per minute, per day, per model",
+    "model_quality": "Which models are really behind it?",
+    "terms": "What do the terms forbid or allow?",
+    "independent_proof": "Who without ties to the provider tested it?",
+    "complaints": "What goes wrong for people?",
+    "used_by": "Which known teams or professionals really use it, and what is the usual choice in this field?",
+    "cost": "What does it cost after the free part?",
+    "upkeep": "How likely is the offer to disappear?",
+    "exit": "How easily can one switch to something else?"}
+METHOD_CHECKS = {
+    "identity": "Is this the original text, and the current version of it?",
+    "owner": "Who wrote it, and what have they built with it?",
+    "hidden_text": "Does it hold hidden instructions, commands or links that an AI would follow?",
+    "effect": "What exactly does it change, and why should that help?",
+    "token_cost": "How many tokens does it add to every request, and what does it save?",
+    "works_now": "Does it still fit today's models and versions, or fix a problem that is gone?",
+    "conflicts": "Does it contradict the official guidance or something we already have?",
+    "independent_proof": "Who without ties to the author measured or confirmed the effect?",
+    "used_by": "Which known teams or professionals really use it, and what is the usual choice in this field?",
+    "complaints": "Where does it fail or make results worse?",
+    "licence": "May it be copied and changed?",
+    "exit": "How easily can it be removed again?"}
+CHECKS = {"code": CODE_CHECKS, "service": SERVICE_CHECKS, "method": METHOD_CHECKS}
+VITAL = {"code": ("identity", "install", "downloads", "hidden", "reach", "data_leaving", "agent_risk", "known_bad", "independent_proof", "craft"),
+         "service": ("identity", "data_use", "limits", "terms", "independent_proof"),
+         "method": ("identity", "hidden_text", "works_now", "independent_proof")}
+DANGER_CHECKS = {"code": VITAL["code"][:-2], "service": ("identity", "data_use", "terms"), "method": ("identity", "hidden_text")}
+# The maker of a model may explain how it works. That is official guidance, but no proof of a measured gain.
+OFFICIAL = ("anthropic.com", "claude.com", "openai.com", "ai.google.dev", "learn.microsoft.com", "modelcontextprotocol.io", "nist.gov", "owasp.org")
+SAFE = re.compile(r"\b(is|are|looks?|seems?|completely|perfectly|totally|100%)\s+safe\b|\bsafe\s+to\s+(use|install|run)\b", re.I)
+
+
+# Sites where many people publish. The same address does not mean the same author.
+SHARED = ("github.com", "gist.github.com", "huggingface.co", "npmjs.com", "pypi.org", "arxiv.org", "openreview.net", "medium.com", "dev.to", "reddit.com",
+          "news.ycombinator.com", "youtube.com", "x.com", "linkedin.com")
+
+
+class Refused(Exception):
+    """The record breaks a rule. The message lists everything that is wrong."""
+
+
+def seal(record):
+    body = {k: v for k, v in record.items() if k != "seal"}
+    return hashlib.sha256((json.dumps(body, sort_keys=True, ensure_ascii=False)).encode()).hexdigest()
+
+
+def rules_version():
+    """Changes when any rule changes, so that a card says under which rules it was judged."""
+    digest = hashlib.sha256()
+    for path in sorted(Path(__file__).parent.glob("*.py")):
+        digest.update(path.read_bytes())
+    return digest.hexdigest()[:16]
+
+
+# ------------------------------------------------------------------- reading a project
+
+def read_folder(folder, limits):
+    """Read a clone as plain data. Links are reported, never followed."""
+    root, reader = Path(folder), _Reader(limits)
+    for base, folders, names in os.walk(root, followlinks=False):
+        if Path(base) == root and ".git" in folders:
+            folders.remove(".git")
+        for name in sorted(names) + [f for f in folders if (Path(base) / f).is_symlink()]:
+            path = Path(base) / name
+            relative = reader.name(path.relative_to(root).as_posix())
+            if relative is None:
+                continue
+            mode = path.lstat().st_mode
+            if stat.S_ISLNK(mode):
+                target = os.readlink(path)
+                if target.startswith("/") or not (path.parent / target).resolve().is_relative_to(root.resolve()):
+                    reader.problems.append(f"link points outside the folder: {relative[:120]!r}")
+            elif stat.S_ISREG(mode):
+                with open(path, "rb") as stream:
+                    reader.add(relative, path.stat().st_size, stream)
+            else:
+                reader.problems.append(f"special file: {relative[:120]!r}")
+    if not reader.files:
+        raise Refused("the folder is empty")
+    digest = hashlib.sha256("\n".join(f"{p} {f.sha256}" for p, f in sorted(reader.files.items())).encode()).hexdigest()
+    return reader, digest
+
+
+def git(folder, *words):
+    done = subprocess.run(["git", "-C", str(folder), *words], capture_output=True, text=True, timeout=60)
+    return done.stdout.strip() if done.returncode == 0 else ""
+
+
+def scan(folder, repo, net=None, limits=None):
+    limits = limits or Limits()
+    repo = parse_repo(repo)
+    commit, origin = git(folder, "rev-parse", "HEAD"), git(folder, "remote", "get-url", "origin")
+    if not re.fullmatch(r"[0-9a-f]{40}", commit) or parse_repo(origin).lower() != repo.lower():
+        raise Refused(f"the folder is not a clone of {repo}")
+    reader, digest = read_folder(folder, limits)
+    subject = Subject(repo.split("/")[1], repo)
+    subject.artifacts.append(Artifact("repo", repo, commit, f"https://github.com/{repo}", digest, reader.files, reader.problems, reader.unread))
+    subject.sources["repository"] = "ok"
+    collector = Collector(net or Net(limits), limits)
+    collector.source(subject, "packages", collector.packages)      # what people really install, compared with the code
+    if re.fullmatch(r"(registry\.npmjs\.org|pypi\.org): not found \(404\)(; (registry\.npmjs\.org|pypi\.org): not found \(404\))*", subject.sources["packages"]):
+        subject.sources["packages"] = "ok, the name in the project is not published anywhere"
+    findings, _ = checks.scan(subject)
+    rows = []
+    for number, f in enumerate(findings, 1):
+        near, first, _ = around(subject, f)
+        rows.append({"id": f"S{number}", "level": f.level, "check": f.check, "title": f.title, "where": f.where, "line": f.line,
+                     "quote": f.quote[:300], "near": near[:1200], "near_from_line": first})
+    exact = set().union(*(dependencies(a)[0] for a in subject.artifacts))
+    facts = checks.facts(subject)
+    return {"repo": repo, "commit": commit, "files_hash": digest, "files": len(reader.files), "findings": rows, "facts": facts,
+            "unread": [p for a in subject.artifacts for p in a.unread], "packages": subject.sources["packages"],
+            "installs": [{"kind": a.kind, "name": a.name, "version": a.version, "sha256": a.sha256} for a in subject.artifacts[1:]],
+            "runs_on_install": sorted({f"{a.kind}:{i.path}" for a in subject.artifacts for i in checks.install_files(a)}),
+            "workflows": sorted(p for p in reader.files if p.startswith(".github/workflows/")),
+            "programs": sorted(p for p in reader.files if checks.BINARY.search(p))[:40],
+            "dependencies": len(exact), "rules": rules_version()}
+
+
+# ------------------------------------------------------------------------ the record
+
+CARD = {"job": "the one job it does, in a few words", "also_known_as": ["old names, package names"],
+        "positives": ["one short, concrete line each"], "negatives": ["one short, concrete line each"]}
+
+
+def template(kind):
+    if kind == "card":
+        return {"tool": "owner/name or product name", "link": "https://...", "area": "one of: " + ", ".join(AREAS), "what": "two or three sentences",
+                **CARD, "decision": "PASSED or WAITING", "why": "why it was not chosen, or why it is worth a review later", "version": "if known"}
+    table = CHECKS[kind]
+    record = {
+        "kind": kind, "tool": "owner/name or product name", "link": "https://...", "area": "one of: " + ", ".join(AREAS),
+        "what": "two or three sentences in plain words", **CARD,
+        "again_because": "only for a tool that was judged recently: what changed",
+        "against_known": [{"tool": "each tool the rules ask about", "answer": " or ".join(VERSUS), "why": ""}],
+        **EFFECT, "maturity": ", ".join(MATURITY), "standing": " or ".join(STANDING), "made_properly": " or ".join(MADE),
+        "own_places": ["every website and account that belongs to the makers"],
+        "checks": {k: {"question": q, "state": "done or could not check", "note": "what was found", "source": "file in the project, or https link"}
+                   for k, q in table.items()},
+        "claims": [{"claim": "the project's exact words", "where": "README.md, or an https link for a service",
+                    "result": "confirmed, contradicted or not found",
+                    "proof": {"kind": "code, independent" + (" or official" if kind == "method" else ""), "file": "for code", "quote": "exact words", "url": "for independent",
+                              "who": "who tested it", "hardware": "what it was tested on"}}],
+        "warnings": [{"level": "danger or caution", "title": "", "why": "", "source": "file or https link", "quote": "exact words"}],
+        "plain_alternative": {"name": "the simplest well-known way", "comparison": "", "gain": "large, small, none or unknown"},
+        "best_competitor": {"name": "", "comparison": ""},
+        "needs": {"vram_gb": None, "ram_gb": None, "other": "system, disk, accounts"},
+        "catch": "", "against": "the strongest case against this verdict", "against_search": "the search that was made for it",
+        "call": "WORTH IT, WATCH, SKIP or AVOID", "reason": "", "sure": "high, medium or low", "would_change": "what would change the call"}
+    if kind != "service":
+        record["scan_answers"] = {"S1": {"answer": "real or harmless", "why": "", "file": "", "quote": "code that shows it, not a comment"}}
+    if kind != "code":
+        record["nothing_is_installed"] = True
+    return record
+
+
+def effect_problems(record):
+    """Speed, quality and ease of use, for the person and for the AI. These three decide whether something is worth it."""
+    effect, wrong = record.get("effect") if isinstance(record.get("effect"), dict) else {}, []
+    for name in MEASURES:
+        row = effect.get(name) if isinstance(effect.get(name), dict) else {}
+        if row.get("change") not in CHANGES or not said(row.get("why"), 10):
+            wrong.append(f"effect.{name}: needs change ({', '.join(CHANGES)}) and why")
+    if record.get("applies_to") not in APPLIES:
+        wrong.append("applies_to: must be one of " + ", ".join(APPLIES))
+    return wrong
+
+
+def effect_part(record):
+    return {"effect": {n: {"change": record["effect"][n]["change"], "why": words(record["effect"][n]["why"], 250)} for n in MEASURES},
+            "applies_to": record["applies_to"]}
+
+
+def effect_line(record):
+    return ", ".join(f"{n} {record['effect'][n]['change']}" for n in MEASURES) if record.get("effect") else ""
+
+
+EFFECT = {"effect": {n: {"change": ", ".join(CHANGES), "why": "for the person and for the AI"} for n in MEASURES}, "applies_to": ", ".join(APPLIES)}
+
+
+def said(value, least=1):
+    return isinstance(value, str) and len(squash(value)) >= least
+
+
+def words(value, most=1500):
+    return squash(value)[:most] if isinstance(value, str) else ""
+
+
+def link(value):
+    try:
+        parts = urlsplit(value) if isinstance(value, str) else None
+        return parts if parts and parts.scheme == "https" and "." in (parts.hostname or "") else None
+    except ValueError:
+        return None
+
+
+def own(url, record, who=""):
+    """Does this page belong to the makers? Then it is their word, not a test. A stranger's report in their issues is not."""
+    parts = link(url)
+    owner = record["tool"].split("/")[0].lower()
+    if parts.hostname.lower() == "github.com" and re.fullmatch(r"/[^/]+/[^/]+/(issues|discussions)/\d+/?", parts.path) and who.strip().lower() != owner:
+        return False
+    host = parts.hostname.lower().removeprefix("www.")
+    path = parts.path.lower().strip("/") + "/"
+    places = [str(p).lower().removeprefix("https://").removeprefix("www.").strip("/") for p in record["own_places"]]
+    if "/" in record["tool"]:
+        places += [f"{h}/{owner}" for h in ("github.com", "raw.githubusercontent.com", "huggingface.co")] + [f"{owner}.github.io"]
+    main = link(record["link"])
+    if main:
+        site = main.hostname.lower().removeprefix("www.")
+        places.append(site + main.path.lower().rstrip("/") if site in SHARED else site)      # on a shared site only this page is theirs
+    for place in filter(None, places):
+        name, _, rest = place.partition("/")
+        if (host == name or host.endswith("." + name)) and (not rest or path.startswith(rest.strip("/") + "/")):
+            return True
+    return False
+
+
+class Folder:
+    """The project's files, for looking up quotes."""
+
+    def __init__(self, files):
+        self.files = files
+
+    def find(self, path, quote, code=False):
+        """Line of a quote. With code=True, documents and comments do not count."""
+        item = self.files.get(str(path).removeprefix("repo:").removeprefix("./"))
+        if item is None or not item.text or not isinstance(quote, str):
+            return None
+        if code and not (checks.SCRIPT.search(item.path) or item.path.endswith((".json", ".toml", ".yml", ".yaml", ".cfg", "CMakeLists.txt"))):
+            return None
+        line = locate(Item("x", CODE, item.path, item.text), quote)
+        if line is None:
+            return None
+        if code:
+            wanted = squash(quote)
+            hits = [l for l in item.text.split("\n") if len(l.strip()) > 3 and (squash(l) in wanted or wanted in squash(l))]
+            if hits and all(COMMENT.match(l) for l in hits):
+                return None
+        return line
+
+
+def judge(record, known=(), found=None, folder=None, today=None):
+    """Returns the sealed result. Raises Refused with every problem at once."""
+    try:
+        return _judge(record, known, found, folder, today)
+    except (TypeError, AttributeError, KeyError, IndexError) as error:
+        raise Refused(f"a part of the record has the wrong form ({type(error).__name__}: {str(error)[:120]}). Compare it with the template") from None
+
+
+def _judge(record, known, found, folder, today):
+    today, wrong = today or date.today(), []
+    kind = record.get("kind")
+    if kind not in VITAL:
+        raise Refused("kind must be code, service or method")
+    for key in ("tool", "link", "area", "what", "catch", "reason", "would_change", "against", "against_search"):
+        if not said(record.get(key), {"against": 60, "reason": 20, "what": 20}.get(key, 3)):
+            wrong.append(f"{key}: missing or too short")
+    if not link(record.get("link")):
+        wrong.append("link: must be an https address")
+    if not isinstance(record.get("own_places"), list):
+        wrong.append("own_places: must be a list, empty if there are none")
+    wrong += card_problems(record)
+    if record.get("call") not in CALLS:
+        wrong.append("call: must be one of " + ", ".join(CALLS))
+    wrong += effect_problems(record)
+    if record.get("maturity") not in MATURITY:
+        wrong.append("maturity: must be one of " + ", ".join(MATURITY))
+    if record.get("standing") not in STANDING:
+        wrong.append("standing: must be one of " + ", ".join(STANDING))
+    if record.get("made_properly") not in MADE:
+        wrong.append("made_properly: must be yes, partly or no")
+    if record.get("sure") not in ("high", "medium", "low"):
+        wrong.append("sure: must be high, medium or low")
+    if wrong:
+        raise Refused("\n".join(wrong))
+
+    files = Folder({})
+    if kind == "code" or found:
+        if not found or not folder:
+            raise Refused("a code project needs scan.json and the folder")
+        reader, digest = read_folder(folder, Limits())
+        if digest != found["files_hash"] or found["rules"] != rules_version():
+            raise Refused("the folder or the rules changed after the scan. Scan again")
+        if record["tool"].lower() != found["repo"].lower():
+            raise Refused("the record and the scan are about different projects")
+        files = Folder(reader.files)
+    if kind != "code" and record.get("nothing_is_installed") is not True:
+        wrong.append("nothing_is_installed: if a program must be installed, judge that program as code")
+
+    # 0. What do we already have?
+    before = same(record["tool"], known, record.get("also_known_as"))
+    if before and before["decision"] not in SHORT and before["looked"] > (today - timedelta(days=AGAIN_AFTER)).isoformat() \
+            and not said(record.get("again_because"), 20):
+        wrong.append(f"again_because: {before['tool']} was judged on {before['looked']} ({before['decision']}). Say what changed, or drop it")
+    given, versus = {}, []
+    for row in record.get("against_known") or []:
+        given[plain_name(row.get("tool"))] = row
+    for card in rivals(record, known):
+        row = given.get(plain_name(card["tool"]), {})
+        if row.get("answer") not in VERSUS or not said(row.get("why"), 20):
+            wrong.append(f"against_known: compare it with {card['tool']} ({card['decision']}: {card['what'][:120]}). "
+                         f"Answer with {', '.join(VERSUS)}, and why")
+        else:
+            versus.append({"tool": card["tool"], "decision": card["decision"], "answer": row["answer"], "why": words(row["why"], 300)})
+
+    def sourced(source):
+        return bool(link(source)) or (isinstance(source, str) and source.removeprefix("repo:") in files.files)
+
+    # 1. Every check has an answer and a source.
+    table, given, unchecked = CHECKS[kind], record.get("checks"), []
+    given = given if isinstance(given, dict) else {}
+    for name in table:
+        row = given.get(name) if isinstance(given.get(name), dict) else {}
+        if row.get("state") not in STATES or not said(row.get("note"), 15):
+            wrong.append(f"checks.{name}: needs a state ({' or '.join(STATES)}) and a note")
+        elif row["state"] == "done" and not sourced(row.get("source")):
+            wrong.append(f"checks.{name}: 'done' needs a source: a file in the project or an https link")
+        elif row["state"] != "done":
+            unchecked.append(name)
+
+    # 2. Every warning of the fixed scan is answered. A serious one can be explained, but not removed.
+    level, reasons = 0, []
+    answers = record.get("scan_answers") if isinstance(record.get("scan_answers"), dict) else {}
+    for f in (found or {}).get("findings", []):
+        if f["level"] == LEAD:
+            continue
+        a = answers.get(f["id"]) if isinstance(answers.get(f["id"]), dict) else {}
+        if a.get("answer") not in ("real", "harmless") or not said(a.get("why"), 15):
+            wrong.append(f"scan_answers.{f['id']}: answer this warning with real or harmless, and why ({f['title']}, {f['where']}:{f['line']})")
+            continue
+        if a["answer"] == "harmless":
+            shown = files.find(a.get("file", ""), a.get("quote"), code=True)
+            if shown is None:
+                wrong.append(f"scan_answers.{f['id']}: 'harmless' needs an exact quote from code. Comments and documents do not count")
+            elif f["level"] == DANGER:
+                level = max(level, 1)
+                reasons.append(f"serious scan warning explained but not removed: {f['title']}")
+        else:
+            level = max(level, 2 if f["level"] == DANGER else 1)
+            reasons.append(f"{f['title']} ({f['where']}:{f['line']})")
+
+    # 3. Warnings by the reviewer need a real source.
+    warnings = [w for w in record.get("warnings") or [] if isinstance(w, dict)]
+    for number, w in enumerate(warnings, 1):
+        if w.get("level") not in (DANGER, CAUTION) or not said(w.get("title"), 5) or not said(w.get("quote"), 12):
+            wrong.append(f"warnings.{number}: needs level, title and an exact quote")
+        elif not link(w.get("source")) and files.find(w.get("source", ""), w["quote"]) is None:
+            wrong.append(f"warnings.{number}: the quote is not in {w.get('source')!r}")
+        else:
+            level = max(level, 2 if w["level"] == DANGER else 1)
+            reasons.append(words(w["title"], 200))
+
+    # 4. Claims. The project's own words prove nothing, and numbers need somebody else's test.
+    counts, testers, claims = {"confirmed": 0, "contradicted": 0, "own word": 0, "not found": 0}, set(), []
+    official = False
+    for number, c in enumerate([c for c in record.get("claims") or [] if isinstance(c, dict)][:20], 1):
+        where, proof = c.get("where", ""), c.get("proof") if isinstance(c.get("proof"), dict) else {}
+        if not said(c.get("claim"), 12) or (files.find(where, c["claim"]) is None if kind == "code" or not link(where) else False):
+            wrong.append(f"claims.{number}: these are not the exact words in {where!r}")
+            continue
+        result, note = c.get("result"), ""
+        if result in ("confirmed", "contradicted"):
+            measured = bool(MEASURED.search(c["claim"]))
+            if proof.get("kind") == "code":
+                line = files.find(proof.get("file", ""), proof.get("quote"), code=True)
+                if line is None:
+                    wrong.append(f"claims.{number}: the proof is not in the code. Comments and documents do not count")
+                    continue
+                if measured and result == "confirmed":
+                    result, note = "own word", "a number or comparison needs an independent test"
+            elif proof.get("kind") == "independent":
+                if not link(proof.get("url")) or not said(proof.get("quote"), 12) or not said(proof.get("who"), 2):
+                    wrong.append(f"claims.{number}: independent proof needs url, who and quote")
+                    continue
+                if own(proof["url"], record, words(proof["who"], 80)):
+                    result, note = "own word", "that page belongs to the makers"
+                elif measured and not said(proof.get("hardware"), 4):
+                    wrong.append(f"claims.{number}: say what it was tested on, or 'not stated'")
+                    continue
+                else:
+                    testers.add((link(proof["url"]).hostname.lower().removeprefix("www."), words(proof["who"], 80).lower()))
+            elif proof.get("kind") == "official" and kind == "method":
+                page = link(proof.get("url"))
+                host = page.hostname.lower() if page else ""
+                if not any(host == o or host.endswith("." + o) for o in OFFICIAL) or not said(proof.get("quote"), 12):
+                    wrong.append(f"claims.{number}: official proof needs a quote and a page of " + ", ".join(OFFICIAL))
+                    continue
+                if measured and result == "confirmed":
+                    result, note = "own word", "official guidance is no proof of a number"
+                else:
+                    official = True
+            else:
+                wrong.append(f"claims.{number}: proof.kind must be code or independent (or official for a method)")
+                continue
+        elif result != "not found":
+            wrong.append(f"claims.{number}: result must be confirmed, contradicted or not found")
+            continue
+        counts[result] += 1
+        claims.append({"claim": words(c["claim"], 300), "result": result, "note": note, "proof": {k: words(v, 400) for k, v in proof.items()}})
+    total = sum(counts.values())
+    if total < 3:
+        wrong.append("claims: at least three of the main claims must be tested")
+
+    # 5. Alternatives and needs.
+    plain, rival = record.get("plain_alternative") or {}, record.get("best_competitor") or {}
+    if not said(plain.get("name"), 2) or not said(plain.get("comparison"), 20) or plain.get("gain") not in ("large", "small", "none", "unknown"):
+        wrong.append("plain_alternative: needs name, comparison and gain (large, small, none or unknown)")
+    if not said(rival.get("name"), 2) or not said(rival.get("comparison"), 20):
+        wrong.append("best_competitor: needs name and comparison")
+    needs = record.get("needs") if isinstance(record.get("needs"), dict) else {}
+    for key in ("vram_gb", "ram_gb"):
+        if key not in needs or not (needs[key] is None or isinstance(needs[key], (int, float)) and not isinstance(needs[key], bool)):
+            wrong.append(f"needs.{key}: a number, or null if it is unknown")
+    everything = " ".join(words(record.get(k)) for k in ("what", "catch", "reason", "would_change")) + " ".join(
+        words(v.get("note")) for v in given.values() if isinstance(v, dict))
+    if SAFE.search(everything):
+        wrong.append("never call a tool safe: say what was checked and what was not")
+    if wrong:
+        raise Refused("\n".join(wrong))
+
+    # 6. The three answers.
+    if level:
+        danger = (None, WARN, BAD)[level]
+    else:
+        gaps = [n for n in DANGER_CHECKS[kind] if n in unchecked]
+        if found and found["unread"]:
+            gaps.append(f"{len(found['unread'])} files too large to read")
+        if found and not found["packages"].startswith("ok"):
+            gaps.append("the published package")
+        danger = OPEN if gaps else CLEAR
+        reasons += [f"not checked: {g}" for g in gaps]
+    yes, no, own_word = counts["confirmed"], counts["contradicted"], counts["own word"]
+    if no and no >= yes:
+        substance = HYPE
+    elif yes * 10 >= total * 7 and not no:
+        substance = REAL
+    elif yes * 10 >= total * 3:
+        substance = PARTLY
+    else:
+        substance = HYPE if no or own_word * 2 >= total else OPEN
+    proof = "strong" if len(testers) >= 2 else "medium" if testers or official else "weak"
+
+    # 7. The best call that this evidence allows. The reviewer may always be stricter.
+    best, limits = 3, []
+
+    def cap(rank, why):
+        nonlocal best
+        limits.append(why)
+        best = min(best, rank)
+
+    if danger == BAD:
+        cap(0, "it is dangerous")
+    if substance == HYPE:
+        cap(1, "its main claims do not hold up")
+    if plain["gain"] == "none":
+        cap(1, "the plain alternative does the same")
+    if danger in (WARN, OPEN):
+        cap(2, "the danger question is still open")
+    if substance in (PARTLY, OPEN):
+        cap(2, "too little of what it claims is confirmed")
+    if proof == "weak":
+        cap(2, "nobody independent was found who tested it")
+    if plain["gain"] == "small" and kind != "method":          # a method costs nothing and is removed in a minute
+        cap(2, "the gain over the plain alternative is small")
+    if plain["gain"] == "unknown":
+        cap(2, "nobody has shown how much better it is than the plain alternative")
+    if any(n in unchecked for n in VITAL[kind]):
+        cap(2, "important checks could not be done: " + ", ".join(n for n in VITAL[kind] if n in unchecked))
+    if (needs["vram_gb"] or 0) > checks.HOME_VRAM or (needs["ram_gb"] or 0) > checks.HOME_RAM:
+        cap(2, "it needs more than an ordinary home PC")
+    if record["made_properly"] != "yes":
+        cap(1 if record["made_properly"] == "no" else 2, "it is not made properly" if record["made_properly"] == "no" else "it is only partly made properly")
+    if found and found["facts"].get("license") == "none found":
+        cap(2, "it has no licence, so there is no right to use it")
+    changes = [record["effect"][n]["change"] for n in MEASURES]
+    if "better" not in changes:
+        cap(2 if "unknown" in changes else 1, "it is not shown to make anything faster, better or easier")
+    if record["effect"]["quality"]["change"] == "worse":
+        cap(2, "it lowers the quality")
+    if record["maturity"] == "research":
+        cap(2, "it is still research")
+    if record["applies_to"] == "other models only":
+        cap(2, "it is made for other models: take the idea, not the tool")
+    for v in versus:
+        if v["decision"] == "WORTH IT" and v["answer"] in ("worse", "similar"):
+            cap(1 if v["answer"] == "worse" else 2, f"we already have {v['tool']}, and this is {'worse' if v['answer'] == 'worse' else 'not better'}")
+    twin = next((c for c in known if found and c.get("files_hash") == found["files_hash"] and plain_name(c["tool"]) != plain_name(record["tool"])), None)
+    if twin:
+        cap(1, f"its files are identical to {twin['tool']}")
+    wanted = CALLS.index(record["call"])
+    if wanted == 0 and danger != BAD:
+        raise Refused("call: AVOID is for danger. Add the danger as a warning with its source, or use SKIP")
+    call = CALLS[min(wanted, best)]
+
+    result = {
+        "tool": record["tool"], "link": record["link"], "kind": kind, "area": record["area"], "what": words(record["what"], 600),
+        **card_part(record), "against_known": versus, "judged": today.isoformat(), "call": call, "danger": danger, "substance": substance, "proof": proof,
+        "claude_wanted": record["call"], "limited_by": limits if wanted > best else [], "danger_reasons": reasons[:12],
+        "reason": words(record["reason"]), "sure": record["sure"], "would_change": words(record["would_change"], 600),
+        "catch": words(record["catch"], 600), "against": words(record["against"]), "claims": claims, "claim_counts": counts,
+        "plain_alternative": {k: words(plain.get(k), 600) for k in ("name", "comparison", "gain")},
+        "best_competitor": {k: words(rival.get(k), 600) for k in ("name", "comparison")},
+        **effect_part(record), "maturity": record["maturity"], "standing": record["standing"], "made_properly": record["made_properly"], "needs": {"vram_gb": needs["vram_gb"], "ram_gb": needs["ram_gb"], "other": words(needs.get("other"), 300)},
+        "checks": {n: {"state": given[n]["state"], "note": words(given[n]["note"], 500), "source": words(given[n].get("source"), 300)} for n in table},
+        "version": found["commit"] if found else today.isoformat(), "files_hash": found["files_hash"] if found else "",
+        "installs": found["installs"] if found else [], "rules": rules_version()}
+    result["seal"] = seal(result)
+    return result
+
+
+def summary(r):
+    out = [f"{r['tool']}: {r['call']}  (sure: {r['sure']})", f"  Danger:    {r['danger']}", f"  Substance: {r['substance']}",
+             f"  Proof:     {r['proof']}", f"  Made well: {r['made_properly']}. Standing: {r['standing']}. Maturity: {r['maturity']}", f"  Effect:    {effect_line(r)}", f"  Claims:    " + ", ".join(f"{v} {k}" for k, v in r["claim_counts"].items())]
+    if r["limited_by"]:
+        out.append(f"  The rules lowered this from {r['claude_wanted']}: " + "; ".join(r["limited_by"]))
+    out += [f"  This replaces {v['tool']}" for v in r["against_known"] if r["call"] == "WORTH IT" and v["decision"] == "WORTH IT" and v["answer"] == "better"]
+    out += [f"  - {x}" for x in r["danger_reasons"]] + [f"  Compared with {v['tool']}: {v['answer']}" for v in r["against_known"]]
+    gaps = [n for n, c in r["checks"].items() if c["state"] != "done"]
+    out.append("  Not checked: " + (", ".join(gaps) or "nothing on the list"))
+    return "\n".join(out) + f"\n  Version:   {r['version']}\n  Seal:      {r['seal'][:16]}"
+
+
+# --------------------------------------------------------------------- the database
+
+def plain_name(name):
+    return re.sub(r"^(https?://)?(www\.)?(github\.com/)?|(\.git)?/?$", "", str(name or "").strip().lower())
+
+
+def lines(value):
+    return [words(v, 220) for v in value if said(v, 8)][:5] if isinstance(value, list) else []
+
+
+def card_part(record):
+    also = record.get("also_known_as")
+    return {"job": words(record["job"], 80), "positives": lines(record["positives"]), "negatives": lines(record["negatives"]),
+            "also_known_as": [words(a, 120) for a in also if said(a, 2)][:8] if isinstance(also, list) else []}
+
+
+def card_problems(record):
+    wrong = []
+    if record.get("area") not in AREAS:
+        wrong.append("area: must be one of " + ", ".join(AREAS))
+    if not said(record.get("job"), 5):
+        wrong.append("job: the one job it does, in a few words")
+    if not said(record.get("what"), 40):
+        wrong.append("what: two or three sentences, so that it can be understood later without looking it up")
+    for side in ("positives", "negatives"):
+        if not lines(record.get(side)):
+            wrong.append(f"{side}: at least one concrete line. Every tool has both")
+    return wrong
+
+
+def make_card(result):
+    """The short memory of a full review."""
+    return sealed({"tool": result["tool"], "link": result["link"], "area": result["area"], "what": result["what"],
+                   **{k: result[k] for k in ("job", "positives", "negatives", "also_known_as")}, "decision": result["call"], "why": result["reason"],
+                   "danger": result["danger"], "proof": result["proof"], "standing": result["standing"], "made_properly": result["made_properly"],
+                   "effect": result["effect"], "applies_to": result["applies_to"], "maturity": result["maturity"], "version": result["version"], "files_hash": result["files_hash"],
+                   "better_than": [v["tool"] for v in result["against_known"] if v["answer"] == "better" and result["call"] == "WORTH IT"],
+                   "would_change": result["would_change"], "looked": result["judged"], "depth": "full review", "rules": rules_version()})
+
+
+def sealed(record):
+    record["seal"] = seal(record)
+    return record
+
+
+def short_card(record, known, today=None):
+    today, wrong = today or date.today(), card_problems(record)
+    if record.get("decision") not in SHORT:
+        wrong.append("decision: only a full review can give a verdict. Use PASSED or WAITING")
+    if not said(record.get("tool"), 2) or not link(record.get("link")):
+        wrong.append("tool and link: needed")
+    if not said(record.get("why"), 20):
+        wrong.append("why: why it was not chosen, or why it should wait")
+    if SAFE.search(" ".join(words(record.get(k)) for k in ("what", "why"))):
+        wrong.append("never call a tool safe")
+    before = same(record.get("tool"), known, record.get("also_known_as"))
+    if before and before["decision"] not in SHORT:
+        wrong.append(f"tool: {before['tool']} already has a full review ({before['decision']}). A short card must not replace it")
+    if wrong:
+        raise Refused("\n".join(wrong))
+    return sealed({"tool": record["tool"], "link": record["link"], "area": record["area"], "what": words(record["what"], 600), **card_part(record),
+                   "decision": record["decision"], "why": words(record["why"], 600), "version": words(record.get("version"), 80),
+                   "looked": today.isoformat(), "depth": "quick look", "rules": rules_version()})
+
+
+def documents(text):
+    """Finds the documents in a saved answer of the database, whatever is wrapped around them."""
+    decoder, at, found = json.JSONDecoder(), 0, []
+    while (at := text.find("{", at)) >= 0:
+        try:
+            value, end = decoder.raw_decode(text, at)
+        except ValueError:
+            at += 1
+            continue
+        at = end
+        for row in value.get("documents", value.get("docs", [value])) if isinstance(value, dict) else []:
+            if isinstance(row, dict) and isinstance(row.get("data"), dict):
+                found.append((str(row.get("id") or row.get("path")), row["data"]))
+    return found
+
+
+def read_database(text):
+    """(cards, nights, broken). A card that was changed or never passed the rules is not used."""
+    cards, nights, broken = [], [], []
+    for name, d in documents(text):
+        if "entry" in d:                               # knowledge, briefs, upgrades and parts: see base.py
+            continue
+        if isinstance(d.get("searches"), list):
+            nights.append(d)
+        elif "decision" in d or "seal" in d:
+            ok = all(isinstance(d.get(k), str) for k in ("tool", "area", "what", "decision", "why", "looked", "job", "seal")) \
+                and all(isinstance(d.get(k), list) for k in ("positives", "negatives"))
+            if not ok or d["seal"] != seal(d):
+                broken.append(name)
+            else:
+                cards.append(d)
+    return cards, nights, broken
+
+
+def same(name, known, also=None):
+    """The card of this project, also under an older name."""
+    wanted = {plain_name(n) for n in [name, *(also if isinstance(also, list) else [])] if n}
+    return next((c for c in known if wanted & {plain_name(n) for n in [c["tool"], c.get("link"), *c.get("also_known_as", [])]}), None)
+
+
+def rivals(record, known):
+    """What we already have in the same area: everything worth it, and the newest three to watch."""
+    here = [c for c in known if c["area"] == record["area"] and c is not same(record["tool"], known, record.get("also_known_as"))]
+    beaten = {plain_name(t) for c in known for t in c.get("better_than", [])}
+    good = sorted((c for c in here if c["decision"] == "WORTH IT" and plain_name(c["tool"]) not in beaten), key=lambda c: c["looked"], reverse=True)
+    watch = sorted((c for c in here if c["decision"] == "WATCH"), key=lambda c: c["looked"], reverse=True)
+    return good[:15] + watch[:3]
+
+
+def show(c, beaten=()):
+    winner = f"  [beaten by {beaten[plain_name(c['tool'])]}]" if plain_name(c["tool"]) in beaten else ""
+    old = "" if c.get("rules") == rules_version() else "  [judged under older rules]"
+    state = "".join(f", {k}: {c[f]}" for k, f in (("standing", "standing"), ("made properly", "made_properly"), ("proof", "proof")) if c.get(f))
+    return "\n".join([f"{c['tool']}: {c['decision']}, {c.get('depth', '')} on {c['looked']}{winner}{old}", f"   job: {c['job']}{state}", *([f"   effect: {effect_line(c)}. For {c['applies_to']}"] if c.get("effect") else []), f"   {c['what']}",
+                      f"   why: {c['why']}", *(f"   + {p}" for p in c["positives"]), *(f"   - {n}" for n in c["negatives"])])
+
+
+def history(text, today=None):
+    cards, nights, broken = read_database(text)
+    beaten = {plain_name(t): c["tool"] for c in cards for t in c.get("better_than", [])}
+    newest = lambda some: sorted(some, key=lambda c: c["looked"], reverse=True)
+    out = []
+    if broken:
+        out += ["PROBLEM: these cards were changed or did not pass the rules. Do not trust them, and say so in the report:", *broken, ""]
+    out.append(f"{len(cards)} projects are known.")
+    for area, meaning in AREAS.items():
+        here = [c for c in cards if c["area"] == area]
+        out += ["", f"== {area}: {meaning}"]
+        full = newest(c for c in here if c["decision"] == "WORTH IT" and plain_name(c["tool"]) not in beaten) + newest(
+            c for c in here if c["decision"] == "WATCH")[:8]
+        waiting = newest(c for c in here if c["decision"] == "WAITING")[:10]
+        out += ["WHAT WE HAVE", *(show(c, beaten) for c in full)] if full else ["Nothing worth it or to watch yet."]
+        out += ["WAITING FOR A REVIEW", *(show(c) for c in waiting)] if waiting else []
+        rest = [c for c in newest(here) if c not in full and c not in waiting]
+        out += ["NOT CHOSEN OR REPLACED"] * bool(rest) + [
+            f"{c['tool']}: " + (f"replaced by {beaten[plain_name(c['tool'])]}" if c["decision"] == "WORTH IT" else c["decision"])
+            + f" on {c['looked']}. {c['why'][:140]}" for c in rest[:80]]
+        out += [f"and {len(rest) - 80} more, ask with the command known"] if len(rest) > 80 else []
+    nights = sorted(nights, key=lambda n: str(n.get("night")), reverse=True)[:7]
+    out += ["", "LAST NIGHTS, search for something else", *(f"{n.get('night')} {n.get('area')}: {'; '.join(map(str, n['searches']))[:400]}" for n in nights)]
+    return "\n".join(out)
+
+
+def were_known(text, names):
+    cards, _, _ = read_database(text)
+    out = []
+    for name in names:
+        card = same(name, cards)
+        if card:
+            out.append("KNOWN  " + show(card))
+            continue
+        tail = plain_name(name).split("/")[-1]
+        twins = [c["tool"] for c in cards if plain_name(c["tool"]).split("/")[-1] == tail]
+        out.append(f"NEW    {name}" + (f"  (same name as {', '.join(twins)}: is one of them a copy?)" if twins else ""))
+    return "\n".join(out)
+
+
+def text_of(path):
+    return Path(path).read_text(encoding="utf-8")
+
+
+def load(path):
+    return json.loads(text_of(path))
+
+
+def write(path, value):
+    Path(path).write_text(json.dumps(value, indent=1, ensure_ascii=False), encoding="utf-8")
