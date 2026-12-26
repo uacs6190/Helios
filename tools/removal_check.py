@@ -26,6 +26,16 @@ CASES = [("guard.py", a, b) for a, b in [
 CASES += [("base.py", a, b) for a, b in [
  ('if any(g.same(n, [card]) for n in named):', 'if False:'), ('return "scrapped" if g.plain_name(card["tool"]) in beaten else "implement"', 'return "implement"'),
  ('for n in missing(names, data, "projects")]', 'for n in []]')]]
+CASES += [("base.py", a, b) for a, b in [
+ ('if r.get("topic") not in g.AREAS or r.get("read") not in READ:', 'if r.get("topic") not in g.AREAS:'), ('if len(results) < 3:', 'if False:'), (' and said(x.get("where"), 3)]', ']'), ('if len(limits) < 2 or not use:', 'if False:'), (' or not any(proven(x, data) >= 1 for x in backs)', ''), ('if low(r.get("title")) in data["paper"] and', 'if False and'), ('if not said(r.get("missing"), 5):', 'if False:')]]
+CASES += [("guard.py", a, b) for a, b in [
+ ('if not said(m.get("name"), 2) or m.get("kind") not in MAKERS or not said(m.get("why"), 10):', 'if False:'), ('or not said(m.get("why"), 10):', ':'), ('or t.get("how") not in TRUST or', ' or'), ('elif t["who"].lower().strip() == str(m.get("name")).lower().strip():', 'elif False:'), ('def card_problems(record):\n    wrong = maker_problems(record)', 'def card_problems(record):\n    wrong = []'), ('    if entry.get("seal") != seal(entry):', '    if False:')]]
+CASES += [("base.py", a, b) for a, b in [
+ ('g.effect_problems(r) + g.maker_problems(r)', 'g.effect_problems(r)'), ('wrong += g.maker_problems(i, f"{name}: ")', 'pass'), ('    wrong += g.maker_problems(r)\n', '    pass\n'), ('if not said(a.get("from"), 2):', 'if False:')]]
+CASES += [("keep.py", a, b) for a, b in [
+ ('if left or wrong:', 'if wrong:')]]
+CASES += [("keep.py", a, b) for a, b in [
+ ('{base.low(x) for x in d["supports"]} <= names', '{base.low(x) for x in d["supports"]} & names'), ('if re.fullmatch(r"https://[a-z0-9.-]+/[A-Za-z0-9._/-]+", x["pdf"]):', 'if True:')]]
 CASES += [("keep.py", a, b) for a, b in [
  ('<= names and', '& names and'), ('briefs[i] = g.sealed(short)', 'briefs[i] = short'), ('d["tool"] in cards or', 'False or')]]
 

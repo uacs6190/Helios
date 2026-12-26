@@ -44,6 +44,8 @@ For each item ask: what will the reader do or understand differently? If there i
 3. **For us:** where it fits in our system. `action` says use, try, watch or know.
 4. **Label:** `confirmed` when someone without ties to the makers showed it. `official` for a plain fact that the maker documents: a release, an ability, a limit, a date. `company claim` for every promise of speed, savings or quality that only the maker measured.
 
+5. **Maker:** the company, lab or person behind it, with its kind. For an alert, `from` names the sender.
+
 Unproven but interesting things go to the footnotes: a few sentences each.
 `learn` explains one idea from this edition well enough to use it.
 

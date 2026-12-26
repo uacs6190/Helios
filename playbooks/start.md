@@ -20,7 +20,7 @@ If it reports a PROBLEM, name those entries and do not use them.
 
 ## Local copy
 
-At the end of every run and after every change to the databases: `python3 -m scout local known.txt FOLDER` with the newest answers of all collections. It writes `scout.db`, a database with everything, and `briefs.txt`, all briefs to read. If the person's computer is connected, put both into the folder named under `local` in `config.json` and replace the old ones. If it is not connected, say so. The store stays the original, and the copy is never edited.
+At the end of every run and after every change to the databases: `python3 -m scout local known.txt FOLDER` with the newest answers of all collections. It writes `scout.db`, a database with everything, `briefs.txt` and `papers.txt` to read, and `download_papers.bat`, with which the person can fetch the original papers. If the person's computer is connected, put all of them into the folder named under `local` in `config.json` and replace the old ones. If it is not connected, say so. The store stays the original, and the copy is never edited.
 
 ## Always
 

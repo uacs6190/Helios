@@ -34,6 +34,11 @@ AREAS = {                                            # the domains of AI, in the
     "ai-tools": "tool use, MCP and computer control", "token-saving": "speed, tokens and cost",
     "local-ai": "local models, smaller and faster models", "build-systems": "infrastructure, deployment and scaling",
     "leaders": "how leading teams and engineers work", "free-apis": "free AI services", "user-tools": "tools that help the person", "other": "anything else"}
+MAKERS = {                                           # who stands behind it. This says who made it, never that it works
+    "major company": "one of the large AI or software companies, or a team of it", "known figure": "a person with a well known record in AI or software",
+    "research": "a university or a research lab", "foundation": "an industry body that keeps standards or shared projects",
+    "company": "a smaller company", "open source": "people working together in public, not company level", "personal": "mainly one person, not company level", "unknown": "could not be found out"}
+TRUST = ("uses it", "tested it", "recommends it", "accepted it")
 MEASURES = ("speed", "quality", "ease")
 CHANGES = ("better", "same", "worse", "unknown")
 MATURITY = ("research", "tested", "in use", "established")
@@ -192,6 +197,9 @@ def scan(folder, repo, net=None, limits=None):
 
 CARD = {"job": "the one job it does, in a few words", "also_known_as": ["old names, package names"],
         "positives": ["one short, concrete line each"], "negatives": ["one short, concrete line each"]}
+MADE_BY = {"maker": {"name": "person, team or company", "kind": ", ".join(MAKERS), "why": "how that is known, for example the licence, the organisation page or the record of the person"},
+           "trusted": [{"who": "a major company, known figure or conference without ties to the makers", "how": " or ".join(TRUST), "url": "where that can be read"}]}
+CARD.update(MADE_BY)
 
 
 def template(kind):
@@ -602,14 +610,41 @@ def lines(value):
     return [words(v, 220) for v in value if said(v, 8)][:5] if isinstance(value, list) else []
 
 
+def maker_problems(record, name=""):
+    """Every entry names its maker, so that the reader knows whether a company, a lab or one person stands behind it."""
+    m, wrong = record.get("maker") if isinstance(record.get("maker"), dict) else {}, []
+    if not said(m.get("name"), 2) or m.get("kind") not in MAKERS or not said(m.get("why"), 10):
+        wrong.append(f"{name}maker: needs name, kind ({', '.join(MAKERS)}) and why, which says how that is known")
+    for number, t in enumerate(record.get("trusted") or [], 1):
+        if not isinstance(t, dict) or not said(t.get("who"), 2) or t.get("how") not in TRUST or not link(t.get("url")):
+            wrong.append(f"{name}trusted.{number}: needs who, how ({', '.join(TRUST)}) and the https page that says so")
+        elif t["who"].lower().strip() == str(m.get("name")).lower().strip():
+            wrong.append(f"{name}trusted.{number}: the maker cannot vouch for itself")
+    return wrong
+
+
+def maker_part(record):
+    return {"maker": {k: words(record["maker"].get(k), 200) for k in ("name", "kind", "why")} if isinstance(record.get("maker"), dict) else {},
+            "trusted": [{k: words(t.get(k), 300) for k in ("who", "how", "url")} for t in record.get("trusted") or [] if isinstance(t, dict)][:6]}
+
+
+def label(entry, record):
+    """The same entry with its maker. Nothing else changes."""
+    if entry.get("seal") != seal(entry):
+        raise Refused("this entry was changed and is not used")
+    if wrong := maker_problems(record):
+        raise Refused("\n".join(wrong))
+    return sealed({**{k: v for k, v in entry.items() if k != "seal"}, **maker_part(record)})
+
+
 def card_part(record):
     also = record.get("also_known_as")
     return {"job": words(record["job"], 80), "positives": lines(record["positives"]), "negatives": lines(record["negatives"]),
-            "also_known_as": [words(a, 120) for a in also if said(a, 2)][:8] if isinstance(also, list) else []}
+            "also_known_as": [words(a, 120) for a in also if said(a, 2)][:8] if isinstance(also, list) else [], **maker_part(record)}
 
 
 def card_problems(record):
-    wrong = []
+    wrong = maker_problems(record)
     if record.get("area") not in AREAS:
         wrong.append("area: must be one of " + ", ".join(AREAS))
     if not said(record.get("job"), 5):
@@ -625,7 +660,7 @@ def card_problems(record):
 def make_card(result):
     """The short memory of a full review."""
     return sealed({"tool": result["tool"], "link": result["link"], "area": result["area"], "what": result["what"],
-                   **{k: result[k] for k in ("job", "positives", "negatives", "also_known_as")}, "decision": result["call"], "why": result["reason"],
+                   **{k: result[k] for k in ("job", "positives", "negatives", "also_known_as", "maker", "trusted")}, "decision": result["call"], "why": result["reason"],
                    "danger": result["danger"], "proof": result["proof"], "standing": result["standing"], "made_properly": result["made_properly"],
                    "effect": result["effect"], "applies_to": result["applies_to"], "maturity": result["maturity"], "version": result["version"], "files_hash": result["files_hash"],
                    "better_than": [v["tool"] for v in result["against_known"] if v["answer"] == "better" and result["call"] == "WORTH IT"],
@@ -675,7 +710,7 @@ def documents(text):
 
 def read_database(text):
     """(cards, nights, broken). A card that was changed or never passed the rules is not used."""
-    cards, nights, broken = [], [], []
+    cards, nights, broken = {}, [], []
     for name, d in documents(text):
         if "entry" in d:                               # knowledge, briefs, upgrades, parts and nights: see base.py
             if d["entry"] == "night" and d.get("seal") == seal(d):
@@ -689,8 +724,9 @@ def read_database(text):
             if not ok or d["seal"] != seal(d):
                 broken.append(name)
             else:
-                cards.append(d)
-    return cards, nights, broken
+                cards.pop(plain_name(d["tool"]), None)      # a later line replaces an earlier one
+                cards[plain_name(d["tool"])] = d
+    return list(cards.values()), nights, broken
 
 
 def same(name, known, also=None):
@@ -712,7 +748,7 @@ def show(c, beaten=()):
     winner = f"  [beaten by {beaten[plain_name(c['tool'])]}]" if plain_name(c["tool"]) in beaten else ""
     old = "" if c.get("rules") == rules_version() else "  [judged under older rules]"
     state = "".join(f", {k}: {c[f]}" for k, f in (("standing", "standing"), ("made properly", "made_properly"), ("proof", "proof")) if c.get(f))
-    return "\n".join([f"{c['tool']}: {c['decision']}, {c.get('depth', '')} on {c['looked']}{winner}{old}", f"   job: {c['job']}{state}", *([f"   effect: {effect_line(c)}. For {c['applies_to']}"] if c.get("effect") else []), f"   {c['what']}",
+    return "\n".join([f"{c['tool']}: {c['decision']}, {c.get('depth', '')} on {c['looked']}{winner}{old}", *([f"   made by: {c['maker']['name']} ({c['maker']['kind']})"] if c.get("maker") else []), f"   job: {c['job']}{state}", *([f"   effect: {effect_line(c)}. For {c['applies_to']}"] if c.get("effect") else []), f"   {c['what']}",
                       f"   why: {c['why']}", *(f"   + {p}" for p in c["positives"]), *(f"   - {n}" for n in c["negatives"])])
 
 

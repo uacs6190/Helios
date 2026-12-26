@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 sys.path.insert(0, str(Path(__file__).parent)); sys.path.insert(0, str(Path(__file__).parents[1]))
 from scout import base as b, guard as g, keep, __main__ as cli
-from test_guard import EFFECT, card, wrap
+from test_guard import EFFECT, MAKER, card, wrap
 DAY = date(2001, 1, 20)
 
 def know(**k):
@@ -12,7 +12,7 @@ def know(**k):
          "why_it_works": "A program cannot be talked into seeing a quote.", "how_to_use": ["search the exact words in the source"], "limits": ["does not prove the meaning"],
          "source": "https://paper.example.org/1", "published": "2001-01-10", "own_places": ["paper.example.org"], "evidence": [
             {"says": "invented quotes are common", "quote": "many quotes were invented", "url": "https://blog.example.com/a", "who": "ann", "kind": "independent", "setup": ""}],
-         "used_by": [], **{"effect": EFFECT(quality="better"), "applies_to": "any model"}, "state": "tested", "projects": [], "replaces": [], "changed": "", "would_change": "a counter example"}
+         "used_by": [], **{"effect": EFFECT(quality="better"), "applies_to": "any model"}, "state": "tested", "projects": [], "replaces": [], "changed": "", "would_change": "a counter example", **MAKER}
     r.update(k); return r
 OTHER = {"says": "it was confirmed again", "quote": "we saw the same thing", "url": "https://lab.example.net/b", "who": "bob", "kind": "independent", "setup": ""}
 USER = [{"who": "a known team", "url": "https://team.example.com/x"}]
@@ -22,7 +22,7 @@ def full():
     k = b.knowledge(know(), db(), DAY); return k, b.part(PART, db(), DAY), card("x/y"), card("w/z", "WATCH")
 def item(**k):
     return dict({"headline": "A new way to check quotes", "topic": "reliability", "what": "A group published a way to check every quote with code.", "matters": "It removes one kind of mistake.",
-                 "for_us": "We can add it to our reviews.", "label": "confirmed", "source": "https://paper.example.org/1", "published": "2001-01-15", "action": "use", "stored": ["Check quotes with code"]}, **k)
+                 "for_us": "We can add it to our reviews.", "label": "confirmed", "source": "https://paper.example.org/1", "published": "2001-01-15", "action": "use", "stored": ["Check quotes with code"], **MAKER}, **k)
 WHY = "The usual places were searched, and nothing new was good enough for us."
 def told(**k): return item(**dict({"source": "https://github.com/x/y", "stored": ["x/y"]}, **k))
 NEW = "A second group has published a much larger test."
@@ -96,9 +96,9 @@ def test_items_are_grouped_by_domain():
     assert [i["topic"] for i in b.brief(news(news=mixed), d, DAY)["news"]] == ["models", "agents", "security", "security"]
 
 def test_alerts_are_short_and_still_valid():
-    d = db(*full()); a = {"kind": "offer", "text": "Twice the usage for a short time, a good moment for heavy work.", "until": "2001-01-31", "source": "https://a.example.com"}
+    d = db(*full()); a = {"kind": "offer", "text": "Twice the usage for a short time, a good moment for heavy work.", "until": "2001-01-31", "source": "https://a.example.com", "from": "a company"}
     assert b.brief(news(alerts=[a]), d, DAY)["alerts"] == [a] and b.brief(news(alerts=[dict(a, kind="change", until="")]), d, DAY)
-    for change, text in ((dict(until="2001-01-19"), "not over yet"), (dict(until="soon"), "real date"), (dict(kind="deadline", until=""), "last day"), (dict(text="x" * 301), "one or two sentences"), (dict(kind="news"), "from the list"), (dict(source=""), "https")):
+    for change, text in ((dict(until="2001-01-19"), "not over yet"), (dict(until="soon"), "real date"), (dict(kind="deadline", until=""), "last day"), (dict(text="x" * 301), "one or two sentences"), (dict(kind="news"), "from the list"), (dict(source=""), "https"), (dict({"from": ""}), "from must name")):
         no(lambda: b.brief(news(alerts=[dict(a, **change)]), d, DAY), text)
 
 def test_a_run_covers_all_three_kinds_and_the_leaders():
@@ -107,6 +107,41 @@ def test_a_run_covers_all_three_kinds_and_the_leaders():
     for part in b.SECTIONS: no(lambda: b.night(dict(r, searches=dict(r["searches"], **{part: []})), d, DAY), f"searches.{part}")
     no(lambda: b.night(dict(r, leading=["x/y"]), d, DAY), "at least three"); no(lambda: b.night(dict(r, leading=["x/y", "w/z", "famous/one"]), d, DAY), "in no database"); no(lambda: b.night(dict(r, night="x"), d, DAY), "night and area")
     changed = dict(done, area="other things"); assert "most used tools" not in g.history(wrap(changed), DAY) and b.overview(wrap(changed), DAY).startswith("PROBLEM")
+
+def sheet(**k):
+    return dict({"title": "A study of quotes", "topic": "reliability", "authors": "ann and others", "link": "https://arxiv.org/abs/0101.00001", "pdf": "https://arxiv.org/pdf/0101.00001", "published": "2001-01-10", "version": "v1", "read": "main text",
+                 "gist": "Programs find invented quotes that readers miss. The gain is large for long texts.", "question": "Do programs find more invented quotes?", "method": "Two groups checked the same hundred texts. One used a small program and the other one read by eye.",
+                 "results": [{"found": f"Result number {n} of the study", "where": f"Table {n}"} for n in (1, 2, 3)], "limits": ["only one language", "only short texts"], "use": ["check quotes with code"], "terms": [{"word": "quote", "meaning": "the exact words of somebody"}],
+                 "supports": ["Check quotes with code"], "missing": "the appendix", "changed": "", **MAKER}, **k)
+
+def test_a_good_paper_is_read_once():
+    k, *_ = full(); x = b.paper(sheet(), db(k), DAY); text = wrap(k, x)
+    view = b.overview(text, DAY); assert "PAPERS, already read" in view and "Table 2" not in view and "Table 2" in b.papers(text, ["quotes"]) and "Table 2" not in b.papers(text) and "PAPER " in b.find(text, ["invented"]) and b.papers(text, ["zebra"]) == ""
+    weak = b.knowledge(know(title="Early idea", state="experimental"), db(), DAY)
+    for change, part in ((dict(read="abstract"), "abstract alone"), (dict(results=sheet()["results"][:2]), "at least three"), (dict(results=[{"found": "Result without its place"}] * 3), "at least three"), (dict(limits=["only one language"]), "two limits"), (dict(use=[]), "two limits"),
+                         (dict(supports=[]), "proved useful"), (dict(supports=["not there"]), "proved useful"), (dict(supports=["Early idea"]), "proved useful"), (dict(pdf="x"), "https"), (dict(missing=""), "missing"), (dict(method="short"), "method")):
+        no(lambda: b.paper(sheet(**change), db(k, weak), DAY), part)
+    no(lambda: b.paper(sheet(), db(k, x), DAY), "has a note"); assert b.paper(sheet(changed="version two has more texts"), db(k, x), DAY)
+
+def test_papers_go_with_the_entry_they_support():
+    old, better, r = old_and_new(retired=["Check quotes with code"]); x = b.paper(sheet(), db(old), DAY); both = b.paper(sheet(title="Another study", supports=["Check quotes with code", "Newer way"]), db(old, better), DAY)
+    assert len(keep.retire(r, wrap(old, better, x, both), DAY)[2]) == 2
+
+def test_the_download_file_holds_only_addresses(tmp_path, monkeypatch):
+    k, *_ = full(); bad = [b.paper(sheet(title=f"Bad paper number {n}", pdf=u), db(k), DAY) for n, u in enumerate(('https://a.example.com/x" & del *', "https://a.example.com/%TEMP%", "https://a.example.com/a?b=c&calc"))]
+    file = keep.downloads(wrap(k, b.paper(sheet(title='A "good" & plain % study'), db(k), DAY), *bad)); assert file.count("curl.exe") == 1 and "A_good_plain_study.pdf" in file and "Bad" not in file and "%~dp0" in file and file.count("%") == 1
+    monkeypatch.chdir(tmp_path); Path("db.txt").write_text(wrap(k, b.paper(sheet(), db(k), DAY))); assert cli.run(["local", "db.txt", "home"]) == 0 and "Table 3" in Path("home/papers.txt").read_text() and Path("home/download_papers.bat").exists() and cli.run(["paper", "db.txt", "quotes"]) == 0
+
+def test_everything_names_its_maker(tmp_path, monkeypatch):
+    k, p, c, w = full(); d = db(k, p, c, w); good = {"who": "Big Lab", "how": "uses it", "url": "https://lab.example.com/x"}
+    bad = [dict(maker=None), dict(maker=dict(MAKER["maker"], kind="great")), dict(maker=dict(MAKER["maker"], why="")), dict(maker=dict(MAKER["maker"], name="")), dict(trusted=[dict(good, how="likes it")]), dict(trusted=[dict(good, url="x")]), dict(trusted=[dict(good, who="Ann")])]
+    quick = dict(card("q/q", "WAITING"), decision="WAITING", why="It has to wait for a full review.")
+    for change in bad:
+        for call in (lambda: b.knowledge(know(**change), db(), DAY), lambda: b.brief(news(news=[item(**change)]), d, DAY), lambda: b.paper(sheet(**change), db(k), DAY), lambda: g.short_card(dict(quick, **change), [], DAY)): no(call, "maker" if "maker" in change else "trusted.1")
+    assert b.knowledge(know(trusted=[good]), db(), DAY)["trusted"] == [good] and g.short_card(quick, [], DAY)["maker"]["name"] == "ann" and b.brief(news(), d, DAY)["news"][0]["maker"]["kind"] == "personal"
+    old = g.sealed({x: v for x, v in c.items() if x not in ("maker", "trusted", "seal")}); assert "MAKER MISSING" in b.overview(wrap(k, old), DAY) and "MAKER MISSING" not in b.overview(wrap(k, c), DAY) and "made by: ann" in b.overview(wrap(k, c), DAY)
+    (new,) = keep.label({"X/Y": MAKER}, wrap(k, old)).values(); assert new["maker"] == MAKER["maker"] and new["seal"] == g.seal(new) and {x: new[x] for x in old if x != "seal"} == {x: old[x] for x in old if x != "seal"}
+    no(lambda: keep.label({"x/y": {}}, wrap(k, old)), "maker"); no(lambda: keep.label({"no/no": MAKER}, wrap(k, old)), "no database"); no(lambda: keep.label({"x/y": MAKER}, wrap(k, dict(old, why="changed later"))), "was changed")
 
 def test_a_project_has_one_status():
     using, new, watch, no_ = card("x/y"), card("n/n"), card("w/z", "WATCH"), card("p/p", "PASSED"); better = card("b/b", better_than=["n/o"]); old = card("n/o")
@@ -119,6 +154,8 @@ def test_the_page_knows_every_domain():
     if page.exists():
         known = page.read_text(encoding="utf-8").split("const AREAS={")[1].split("};")[0]
         assert [k.strip('"') for k in __import__("re").findall(r'(?:^|,)("?[a-z-]+"?):"', known)] == list(g.AREAS)
+        makers = page.read_text(encoding="utf-8").split("const MAKER={")[1].split("};")[0]
+        assert all(f'"{m}":[' in makers or f"{m}:[" in makers for m in g.MAKERS)
         search = page.read_text(encoding="utf-8").split("const WORDS={")[1].split("};")[0]
         assert [k.strip('"') for k in __import__("re").findall(r'(?:^|,)("?[a-z-]+"?):"', search)] == list(g.AREAS)[:-1]
 
@@ -134,7 +171,7 @@ def test_nothing_is_told_twice():
     no(lambda: b.brief(news(news=[item(**dict(again, **late, source="http://www.paper.example.org/1/#top"), new=NEW)]), db(k, k2, p, c, w, *b.read(wrap(k))["brief"].values(), hidden, b.brief(news(date="2001-01-17", news=[item(published="2001-01-10")]), db(k, p, c, w), DAY)), DAY), "earlier brief")
     no(lambda: b.brief(news(news=[item(**other)], research=[item(**other)]), d, DAY), "already used in this brief")
     no(lambda: b.brief(news(news=[item(**other)], footnotes=[{"text": "An early result about quotes that may matter.", "source": "https://z.example.com/3", "stored": ["Check quotes with code"]}]), d, DAY), "footnotes.1: already told")
-    a = {"kind": "change", "text": "A default changes and needs a look.", "until": "", "source": "https://a.example.com"}
+    a = {"kind": "change", "text": "A default changes and needs a look.", "until": "", "source": "https://a.example.com", "from": "a company"}
     sent = b.brief(news(date="2001-01-17", alerts=[a]), db(k, p, c, w), DAY); no(lambda: b.brief(news(news=[item(**other)], alerts=[a]), db(k, k2, p, c, w, sent), DAY), "already sent")
 
 def test_facts_and_promises_are_kept_apart():
@@ -196,6 +233,10 @@ def test_changed_entries_are_reported():
 def test_the_newest_version_counts():
     k, *_ = full(); new = b.knowledge(know(changed="tested by more people", what="A newer description of how quotes are searched by a program."), db(k), DAY)
     assert db(k, new)["knowledge"]["check quotes with code"]["what"].startswith("A newer")
+
+def test_the_newest_card_counts():
+    old, new = card("x/y", "WATCH"), card("x/y", "WORTH IT"); d = db(old, new)
+    assert [c["decision"] for c in d["projects"]] == ["WORTH IT"] and [c["decision"] for c in db(new, old)["projects"]] == ["WATCH"] and len(db(old, dict(new, why="changed"))["projects"]) == 1
 
 def test_command_line(tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path); k, p, c, w = full(); Path("db.txt").write_text(wrap(k, p, c, w))

@@ -3,12 +3,14 @@
   overview DATABASE                      our system, upgrades, knowledge, last briefs and projects
   find DATABASE WORD [WORD ...]          search both databases and follow the links
   known DATABASE NAME [NAME ...]         were these projects looked at before?
+  paper DATABASE [WORD ...]              the full reading notes that fit, or the list of all papers
   scan FOLDER owner/name                 fixed checks on a cloned project, writes scan.json
-  form KIND                              an empty form: code, service, method, card, knowledge, brief, upgrade, part, night or lesson
+  form KIND                              an empty form: code, service, method, card, knowledge, brief, upgrade, part, night, lesson or paper
   judge record.json DATABASE [scan.json FOLDER]     a full review of a project, writes result.json and card.json
+  label FILE DATABASE FOLDER             adds the maker to entries that have none: {"name": {"maker": {...}, "trusted": [...]}}
   retire FILE DATABASE FOLDER            replaces old entries by a lesson: writes what to store and says what to delete
-  local DATABASE FOLDER                  writes the whole base into scout.db and all briefs into briefs.txt
-  save KIND FILE DATABASE [--night]      checks a card, knowledge, brief, upgrade, part or night and seals the file
+  local DATABASE FOLDER                  writes scout.db, briefs.txt, papers.txt and a file that downloads the papers
+  save KIND FILE DATABASE [--night]      checks a card, knowledge, brief, upgrade, part, night or paper and seals the file
 
 DATABASE is a text file with the saved answers of all collections: projects, knowledge, briefs, upgrades, system and nights.
 """
@@ -44,6 +46,8 @@ def run(args):
             print(base.find(text_of(database), words))
         case ["known", database, *names] if names:
             print(guard.were_known(text_of(database), names))
+        case ["paper", database, *words]:
+            print(base.papers(text_of(database), words) or "No note fits.")
         case ["form", kind] if kind in base.FORMS or kind in ("code", "service", "method", "card"):
             print(json.dumps(base.FORMS.get(kind) or guard.template(kind), indent=1))
         case ["scan", folder, repo]:
@@ -59,6 +63,11 @@ def run(args):
             write("result.json", result)
             write("card.json", guard.make_card(result))
             print(guard.summary(result) + "\nSaved: result.json for the collection reviews, card.json for the collection projects. Store both unchanged.")
+        case ["label", file, database, folder]:
+            Path(folder).mkdir(parents=True, exist_ok=True)
+            for number, (path, entry) in enumerate(keep.label(load(file), text_of(database)).items()):
+                write(Path(folder) / f"label-{number}.json", entry)
+                print(f"Store label-{number}.json as {path}")
         case ["retire", file, database, folder]:
             lesson, briefs, delete = keep.retire(load(file), text_of(database), base.date.today())
             Path(folder).mkdir(parents=True, exist_ok=True)
@@ -71,7 +80,10 @@ def run(args):
         case ["local", database, folder]:
             Path(folder).mkdir(parents=True, exist_ok=True)
             print(json.dumps(keep.local(text_of(database), Path(folder) / "scout.db")))
-            (Path(folder) / "briefs.txt").write_text(keep.readable(text_of(database)), encoding="utf-8")
+            text = text_of(database)
+            (Path(folder) / "briefs.txt").write_text(keep.readable(text), encoding="utf-8")
+            (Path(folder) / "papers.txt").write_text(("\n\n" + "=" * 70 + "\n\n").join(base.note(x) for x in base.read(text)["paper"].values()), encoding="utf-8")
+            (Path(folder) / "download_papers.bat").write_bytes(keep.downloads(text).encode("ascii"))
         case ["save", "card", file, database]:
             write(file, guard.short_card(load(file), guard.read_database(text_of(database))[0]))
             print(f"Passed. Store {file} unchanged in the collection projects.")
@@ -81,7 +93,7 @@ def run(args):
             result = base.CHECK[kind](load(file), data, base.date.today(), **more)
             write(file, result)
             state = f" State: {result['state']}" + (f", lowered from {result['asked_state']} because of the evidence" if result.get("asked_state", result["state"]) != result["state"] else "") if "state" in result else ""
-            print(f"Passed.{state} Store {file} unchanged in the collection {dict(knowledge='knowledge', brief='briefs', upgrade='upgrades', part='system', night='nights')[kind]}.")
+            print(f"Passed.{state} Store {file} unchanged in the collection {dict(knowledge='knowledge', brief='briefs', upgrade='upgrades', part='system', night='nights', paper='knowledge')[kind]}.")
         case _:
             print(__doc__)
             return 2
