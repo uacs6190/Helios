@@ -45,7 +45,8 @@ FORMS = {
     "lesson": {
         "title": "what the old things were, in a few words", "topic": "a domain from the list", "retired": ["names of the entries that go"], "replaced_by": "the better entry, or the one that sums them up",
         "why": "why the new one is better", "lessons": ["what stays useful: design ideas and mistakes to avoid, one sentence each"]},
-    "part": {"part": "", "uses": "what we use for it now", "purpose": "", "weak": ["known weaknesses"]}}
+    "part": {"part": "", "uses": "what we use for it now", "purpose": "", "weak": ["known weaknesses"],
+             "projects": ["names from the projects database that are installed or in use for this"]}}
 NAME = {"knowledge": "title", "brief": "date", "upgrade": "title", "part": "part", "night": "night", "lesson": "title"}
 
 
@@ -356,7 +357,20 @@ def upgrade(r, data, today, night=False):
 
 def part(r, data, today):
     wrong = [f"{k}: missing" for k in ("part", "uses", "purpose") if not said(r.get(k), 3)]
-    return finish("part", {**{k: words(r.get(k), 500) for k in ("part", "uses", "purpose")}, "weak": lines(r.get("weak"))}, today, wrong)
+    names = [n for n in r.get("projects") or [] if isinstance(n, str)][:20]
+    wrong += [f"projects: {n!r} is not in the projects database. Store its card first" for n in missing(names, data, "projects")]
+    return finish("part", {**{k: words(r.get(k), 500) for k in ("part", "uses", "purpose")}, "weak": lines(r.get("weak")), "projects": names}, today, wrong)
+
+
+def status(card, data):
+    """Where a project stands for us: using, implement, between or scrapped."""
+    named = [n for p in data["part"].values() for n in p.get("projects", [])]
+    if any(g.same(n, [card]) for n in named):
+        return "using"
+    beaten = {g.plain_name(t) for c in data["projects"] for t in c.get("better_than", [])}
+    if card["decision"] == "WORTH IT":
+        return "scrapped" if g.plain_name(card["tool"]) in beaten else "implement"
+    return "between" if card["decision"] in ("WATCH", "WAITING") else "scrapped"
 
 
 CHECK = {"knowledge": knowledge, "brief": brief, "upgrade": upgrade, "part": part, "night": night, "lesson": lesson}
@@ -379,7 +393,7 @@ def overview(text, today=None):
     data, out = read(text), []
     if data["broken"]:
         out += ["PROBLEM: these entries were changed or did not pass the rules. Do not trust them, and say so in the report:", *data["broken"], ""]
-    out += ["OUR SYSTEM NOW", *(f"{p['part']}: {p['uses']}. {p['purpose']}" + "".join(f"\n   weak: {w}" for w in p["weak"]) for p in data["part"].values())]
+    out += ["OUR SYSTEM NOW", *(f"{p['part']}: {p['uses']}. {p['purpose']}" + "".join(f"\n   weak: {w}" for w in p["weak"]) + (f"\n   installed or in use: {', '.join(p['projects'])}" if p.get("projects") else "") for p in data["part"].values())]
     out += ["", "UPGRADES", *(f"{u['state']}: {u['title']} ({u['part']}). {u['reason'] or u['why']}" for u in sorted(data["upgrade"].values(), key=lambda u: UPGRADES.index(u["state"])))]
     out += ["", f"KNOWLEDGE, {len(data['knowledge'])} entries"]
     for topic, meaning in g.AREAS.items():

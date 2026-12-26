@@ -108,11 +108,19 @@ def test_a_run_covers_all_three_kinds_and_the_leaders():
     no(lambda: b.night(dict(r, leading=["x/y"]), d, DAY), "at least three"); no(lambda: b.night(dict(r, leading=["x/y", "w/z", "famous/one"]), d, DAY), "in no database"); no(lambda: b.night(dict(r, night="x"), d, DAY), "night and area")
     changed = dict(done, area="other things"); assert "most used tools" not in g.history(wrap(changed), DAY) and b.overview(wrap(changed), DAY).startswith("PROBLEM")
 
+def test_a_project_has_one_status():
+    using, new, watch, no_ = card("x/y"), card("n/n"), card("w/z", "WATCH"), card("p/p", "PASSED"); better = card("b/b", better_than=["n/o"]); old = card("n/o")
+    p = b.part(dict(PART, projects=["x/y"]), db(using), DAY); d = db(using, new, watch, no_, better, old, p)
+    assert [b.status(c, d) for c in (using, new, watch, no_, old)] == ["using", "implement", "between", "scrapped", "scrapped"] and "in use: x/y" in b.overview(wrap(using, p), DAY)
+    no(lambda: b.part(dict(PART, projects=["not/there"]), db(using), DAY), "Store its card first")
+
 def test_the_page_knows_every_domain():
     page = Path(__file__).parents[1] / "page/index.html"
     if page.exists():
         known = page.read_text(encoding="utf-8").split("const AREAS={")[1].split("};")[0]
         assert [k.strip('"') for k in __import__("re").findall(r'(?:^|,)("?[a-z-]+"?):"', known)] == list(g.AREAS)
+        search = page.read_text(encoding="utf-8").split("const WORDS={")[1].split("};")[0]
+        assert [k.strip('"') for k in __import__("re").findall(r'(?:^|,)("?[a-z-]+"?):"', search)] == list(g.AREAS)[:-1]
 
 def test_nothing_is_told_twice():
     k, p, c, w = full(); k2 = b.knowledge(know(title="Another subject"), db(), DAY); d = db(k, k2, p, c, w, b.brief(news(date="2001-01-17", news=[item(published="2001-01-10")]), db(k, p, c, w), DAY))

@@ -26,6 +26,6 @@ A yes covers the steps that were shown. A new step needs a new yes.
 2. Keep a way back before changing anything.
 3. New programs are tested in a virtual machine first.
 4. Make the change, then measure what the upgrade promised.
-5. It helped: set `done` and update the part in `system`. It did not: undo it, set `dropped`, and add the lesson to `knowledge` or to the project's card.
+5. It helped: set `done` and update the part in `system`. Its `projects` name everything that is installed or in use, and nothing else. Take a name out when it is removed. It did not: undo it, set `dropped`, and add the lesson to `knowledge` or to the project's card.
 
 What was learned goes back into the databases before the conversation ends. Feedback about Scout itself changes the project: `feedback.md`.

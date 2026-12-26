@@ -54,7 +54,7 @@ def local(text, file):
     table("items", ("date", "part", "topic", "headline", "what", "matters", "for_us", "action", "label", "source", "published", "stored", "new", "replaced_by"),
           [{"date": b["date"], "part": part, **i} for b in briefs for part in base.SECTIONS for i in b.get(part, [])])
     table("knowledge", ("title", "topic", "kind", "state", "what", "why_it_works", "how_to_use", "limits", "source", "published"), data["knowledge"].values())
-    table("projects", ("tool", "area", "decision", "what", "why", "positives", "negatives", "link", "looked"), data["projects"])
+    table("projects", ("tool", "area", "status", "decision", "what", "why", "positives", "negatives", "link", "looked"), [{**c, "status": base.status(c, data)} for c in data["projects"]])
     table("lessons", ("title", "topic", "retired", "replaced_by", "why", "lessons", "sources"), data["lesson"].values())
     table("upgrades", ("title", "state", "part", "now", "after", "why", "steps", "reason"), data["upgrade"].values())
     table("originals", ("collection", "id", "json"), [{"collection": c, "id": i, "json": json.dumps(d, ensure_ascii=False)} for (c, i), d in newest(text).items()])
