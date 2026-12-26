@@ -34,6 +34,8 @@ Both read and write the same databases. A brief item must be saved in one of the
 - Old news, repeated sources and unsaved items are refused in the brief. An empty part needs a reason.
 - A research run that looked only for news, or that skipped the leading projects of its domain, is refused.
 - Nothing is told twice: each item is compared with all earlier briefs.
+- Every item names its maker: major company, known figure, research lab, foundation, smaller company, open source or personal project. The name never replaces a test.
+- Good papers are read once. A note with method, results, limits and use is kept, and it must rest on more than the abstract.
 - Outdated entries shrink to the lesson that stays useful, but only when something better proven has replaced them.
 - At night, research can recommend an upgrade. Only a conversation can approve one.
 - Entries carry a seal. An entry that was changed later is reported and not used.

@@ -49,6 +49,12 @@ Then `scan`, read the code yourself, fill in `form code`, `service` or `method`,
 
 One complete review is worth more than three shallow ones. What does not fit gets a WAITING card and comes first next time.
 
+**Maker:** every entry says who made it, and the program refuses entries without it. `why` says how that is known: the licence, the organisation page, the authors of a paper, or the public record of a person. `open source` and `personal` tell the reader that no company stands behind it. When it cannot be found out, the kind is `unknown`. Never guess, and never present a fan project as the work of the person it is named after.
+`trusted` lists major companies, known figures or conferences without ties to the makers that use, tested, recommend or accepted it, each with its page. A known name is a reason to look, never a proof: it changes neither the verdict nor the label.
+
+**Papers:** a good paper is read once. First ask `python3 -m scout paper known.txt WORDS`: a stored note takes the place of the paper. Open the original again only for a detail that the note lacks, for a new version, or when a decision depends on the exact words.
+When a paper supports an entry that is tested or better, read its main text and fill in `form paper` in your own words: method, results with their section, limits, and what we do because of it. A paper known only by its abstract gets no note.
+
 ## 5. Compare and replace
 
 Better than what we have for the same job: it replaces the old entry (`better` for a project, `replaces` for knowledge). A different job: keep both. Only equal: ours stays.
