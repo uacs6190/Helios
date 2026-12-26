@@ -4,8 +4,10 @@
   find DATABASE WORD [WORD ...]          search both databases and follow the links
   known DATABASE NAME [NAME ...]         were these projects looked at before?
   scan FOLDER owner/name                 fixed checks on a cloned project, writes scan.json
-  form KIND                              an empty form: code, service, method, card, knowledge, brief, upgrade, part or night
+  form KIND                              an empty form: code, service, method, card, knowledge, brief, upgrade, part, night or lesson
   judge record.json DATABASE [scan.json FOLDER]     a full review of a project, writes result.json and card.json
+  retire FILE DATABASE FOLDER            replaces old entries by a lesson: writes what to store and says what to delete
+  local DATABASE FOLDER                  writes the whole base into scout.db and all briefs into briefs.txt
   save KIND FILE DATABASE [--night]      checks a card, knowledge, brief, upgrade, part or night and seals the file
 
 DATABASE is a text file with the saved answers of all collections: projects, knowledge, briefs, upgrades, system and nights.
@@ -15,7 +17,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import base, guard
+from . import base, guard, keep
 from .archive import LimitExceeded
 from .model import LEAD
 
@@ -57,10 +59,23 @@ def run(args):
             write("result.json", result)
             write("card.json", guard.make_card(result))
             print(guard.summary(result) + "\nSaved: result.json for the collection reviews, card.json for the collection projects. Store both unchanged.")
+        case ["retire", file, database, folder]:
+            lesson, briefs, delete = keep.retire(load(file), text_of(database), base.date.today())
+            Path(folder).mkdir(parents=True, exist_ok=True)
+            write(Path(folder) / "lesson.json", lesson)
+            for name, b in briefs.items():
+                write(Path(folder) / f"brief-{name}.json", b)
+            print("Passed. In this order:\n1. Store lesson.json in the collection knowledge.")
+            print("\n".join(f"2. Store brief-{name}.json as briefs/{name}. Its old items are now one line each." for name in briefs))
+            print("3. Only after that, delete:\n" + "\n".join(delete))
+        case ["local", database, folder]:
+            Path(folder).mkdir(parents=True, exist_ok=True)
+            print(json.dumps(keep.local(text_of(database), Path(folder) / "scout.db")))
+            (Path(folder) / "briefs.txt").write_text(keep.readable(text_of(database)), encoding="utf-8")
         case ["save", "card", file, database]:
             write(file, guard.short_card(load(file), guard.read_database(text_of(database))[0]))
             print(f"Passed. Store {file} unchanged in the collection projects.")
-        case ["save", kind, file, database] if kind in base.CHECK:
+        case ["save", kind, file, database] if kind in base.CHECK and kind != "lesson":
             data = base.read(text_of(database))
             more = {"night": night} if kind == "upgrade" else {}
             result = base.CHECK[kind](load(file), data, base.date.today(), **more)

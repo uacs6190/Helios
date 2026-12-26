@@ -744,9 +744,13 @@ def history(text, today=None):
 
 def were_known(text, names):
     cards, _, _ = read_database(text)
+    old = {plain_name(n): d["replaced_by"] for _, d in documents(text) if d.get("entry") == "lesson" and d.get("seal") == seal(d) for n in d["retired"]}
     out = []
     for name in names:
         card = same(name, cards)
+        if not card and plain_name(name) in old:
+            out.append(f"RETIRED {name}: replaced by {old[plain_name(name)]}")
+            continue
         if card:
             out.append("KNOWN  " + show(card))
             continue

@@ -33,6 +33,8 @@ Both read and write the same databases. A brief item must be saved in one of the
 - A practice counts as established only with several sources and known users. Unconfirmed findings stay short notes.
 - Old news, repeated sources and unsaved items are refused in the brief. An empty part needs a reason.
 - A research run that looked only for news, or that skipped the leading projects of its domain, is refused.
+- Nothing is told twice: each item is compared with all earlier briefs.
+- Outdated entries shrink to the lesson that stays useful, but only when something better proven has replaced them.
 - At night, research can recommend an upgrade. Only a conversation can approve one.
 - Entries carry a seal. An entry that was changed later is reported and not used.
 
@@ -49,7 +51,7 @@ The seal shows mistakes and careless changes. It does not stop someone who has f
 | `tools/removal_check.py` | Removes each protection once and expects a test to fail |
 | `tests/` | `python -m pytest tests` |
 
-The data is not in this repository. It lives in the store named in `config.json`.
+The data is not in this repository. It lives in the store named in `config.json`, with a full copy in one local SQLite file and all briefs as text.
 
 ## Limits
 

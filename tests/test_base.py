@@ -3,7 +3,7 @@ from datetime import date
 from pathlib import Path
 import pytest
 sys.path.insert(0, str(Path(__file__).parent)); sys.path.insert(0, str(Path(__file__).parents[1]))
-from scout import base as b, guard as g, __main__ as cli
+from scout import base as b, guard as g, keep, __main__ as cli
 from test_guard import EFFECT, card, wrap
 DAY = date(2001, 1, 20)
 
@@ -25,6 +25,7 @@ def item(**k):
                  "for_us": "We can add it to our reviews.", "label": "confirmed", "source": "https://paper.example.org/1", "published": "2001-01-15", "action": "use", "stored": ["Check quotes with code"]}, **k)
 WHY = "The usual places were searched, and nothing new was good enough for us."
 def told(**k): return item(**dict({"source": "https://github.com/x/y", "stored": ["x/y"]}, **k))
+NEW = "A second group has published a much larger test."
 def news(**k): return dict({"date": "2001-01-20", "title": "Quotes and tools", "summary": "One useful finding this week, and nothing else that changes our work.", "news": [item()], "research": [], "projects": [], "nothing": {"research": WHY, "projects": WHY}, "alerts": [], "footnotes": [], "learn": "", "changes": []}, **k)
 def up(**k):
     return dict({"title": "Check quotes in reviews", "based_on": ["Check quotes with code"], "part": "Main assistant", "now": "quotes are trusted", "after": "quotes are searched", "why": "it removes invented quotes",
@@ -112,6 +113,62 @@ def test_the_page_knows_every_domain():
     if page.exists():
         known = page.read_text(encoding="utf-8").split("const AREAS={")[1].split("};")[0]
         assert [k.strip('"') for k in __import__("re").findall(r'(?:^|,)("?[a-z-]+"?):"', known)] == list(g.AREAS)
+
+def test_nothing_is_told_twice():
+    k, p, c, w = full(); k2 = b.knowledge(know(title="Another subject"), db(), DAY); d = db(k, k2, p, c, w, b.brief(news(date="2001-01-17", news=[item(published="2001-01-10")]), db(k, p, c, w), DAY))
+    other = dict(headline="Smaller batteries for phones", what="A factory makes thin cells that hold more power than before.", source="https://z.example.com/1", stored=["Another subject"])
+    assert b.brief(news(news=[item(**other)]), d, DAY)
+    again = dict(other, stored=["Check quotes with code"]); no(lambda: b.brief(news(news=[item(**again)]), d, DAY), "already told on 2001-01-17")
+    no(lambda: b.brief(news(news=[item(source="https://z.example.com/2", stored=["Another subject"])]), d, DAY), "already told")
+    late = dict(published="2001-01-19"); assert b.brief(news(news=[item(**dict(again, **late), new=NEW)]), d, DAY); no(lambda: b.brief(news(news=[item(**again, new=NEW, published="2001-01-16")]), d, DAY), "so it is not news")
+    assert b.brief(news(news=[item(**dict(other, source="https://z.example.com/9"))], research=[item(**again, new=NEW, published="2001-01-16")]), d, DAY)
+    hidden = b.brief(news(date="2001-01-18", news=[item(source="https://z.example.com/8", published="2001-01-18", new=NEW)]), d, DAY)
+    no(lambda: b.brief(news(news=[item(**dict(again, **late, source="http://www.paper.example.org/1/#top"), new=NEW)]), db(k, k2, p, c, w, *b.read(wrap(k))["brief"].values(), hidden, b.brief(news(date="2001-01-17", news=[item(published="2001-01-10")]), db(k, p, c, w), DAY)), DAY), "earlier brief")
+    no(lambda: b.brief(news(news=[item(**other)], research=[item(**other)]), d, DAY), "already used in this brief")
+    no(lambda: b.brief(news(news=[item(**other)], footnotes=[{"text": "An early result about quotes that may matter.", "source": "https://z.example.com/3", "stored": ["Check quotes with code"]}]), d, DAY), "footnotes.1: already told")
+    a = {"kind": "change", "text": "A default changes and needs a look.", "until": "", "source": "https://a.example.com"}
+    sent = b.brief(news(date="2001-01-17", alerts=[a]), db(k, p, c, w), DAY); no(lambda: b.brief(news(news=[item(**other)], alerts=[a]), db(k, k2, p, c, w, sent), DAY), "already sent")
+
+def test_facts_and_promises_are_kept_apart():
+    fact = dict(kind="fact", state="established", what="The program can now start work when another program sends a message.", evidence=[dict(OTHER, kind="author", url="https://paper.example.org/2")])
+    k = b.knowledge(know(**fact), db(), DAY); assert k["state"] == "established" and "reliability" in b.overview(wrap(k), DAY).split("BASELINE")[1].split("\n")[0]
+    no(lambda: b.knowledge(know(**dict(fact, what="The program is now 3x faster than all the other programs.")), db(), DAY), "no promise")
+    d = db(*full()); assert b.brief(news(news=[item(label="official")]), d, DAY)
+    no(lambda: b.brief(news(news=[item(label="official", what="The new version is 40% faster than the old one, says its maker.")]), d, DAY), "company claim, not official")
+
+def old_and_new(**k):
+    old, better = b.knowledge(know(), db(), DAY), b.knowledge(know(title="Newer way", source="https://new.example.com/1"), db(), DAY)
+    return old, better, dict({"title": "Checking quotes by hand-made code", "topic": "reliability", "retired": ["Check quotes with code", "w/z"], "replaced_by": "Newer way", "why": "The newer way finds more and needs less work.",
+                              "lessons": ["A check by a program cannot be talked into a mistake."]}, **k)
+
+def test_old_entries_shrink_to_a_lesson():
+    old, better, r = old_and_new(); _, p, c, w = full(); told_before = b.brief(news(date="2001-01-17", research=[item(source="https://m.example.com", stored=["Check quotes with code", "Newer way"])], projects=[told()]), db(old, better, p, c, w), DAY); text = wrap(old, better, p, c, w, told_before)
+    kept, briefs, delete = keep.retire(r, text, DAY)
+    assert len(delete) == 2 and {x.split("/")[0] for x in delete} == {"knowledge", "projects"} and kept["sources"] == [old["source"], w["link"]]
+    (short,) = briefs.values(); assert short["news"][0]["replaced_by"] == "Newer way" and "what" not in short["news"][0] and short["projects"] == told_before["projects"] and short["research"] == told_before["research"] and g.seal(short) == short["seal"]
+    after = wrap(better, p, c, short, kept); d = b.read(after); view = b.overview(after, DAY)
+    assert not d["broken"] and "-> Newer way: A check by" in view and "Check quotes with code: tested" not in view and "REPLACED" in b.find(after, ["check quotes"]) and "replaced by Newer way" in g.were_known(after, ["w/z"])
+    no(lambda: b.knowledge(know(), d, DAY), "was replaced by"); assert b.knowledge(know(changed="the newer way was withdrawn"), d, DAY)
+    no(lambda: b.brief(news(news=[item(stored=["Newer way"])]), d, DAY), "earlier brief")
+
+def test_only_something_proven_replaces():
+    old, better, r = old_and_new(); _, p, c, w = full(); weak = b.knowledge(know(title="Newer way", state="experimental"), db(), DAY); strong = b.knowledge(know(used_by=USER, state="in use"), db(), DAY)
+    ok = wrap(old, better, c, w); assert keep.retire(r, ok, DAY)
+    for text in (wrap(old, weak, c, w), wrap(strong, better, c, w)): no(lambda: keep.retire(r, text, DAY), "New is not enough")
+    for change, part in ((dict(retired=[]), "name the entries"), (dict(retired=["nothing here"]), "in no database"), (dict(replaced_by="nothing here"), "an entry that stays"), (dict(replaced_by="w/z"), "an entry that stays"), (dict(lessons=[]), "lessons"), (dict(topic="x"), "topic"), (dict(why=""), "why")):
+        no(lambda: keep.retire(dict(r, **change), ok, DAY), part)
+    no(lambda: keep.retire(r, wrap(old, better, p, c, w, b.upgrade(up(), db(old, p), DAY)), DAY), "Settle that first")
+
+def test_the_local_copy_is_complete(tmp_path, monkeypatch, capsys):
+    import sqlite3
+    old, better, r = old_and_new(); _, p, c, w = full(); n = b.brief(news(projects=[told()]), db(old, p, c, w), DAY); text = wrap(old, better, p, c, w, n); monkeypatch.chdir(tmp_path); Path("db.txt").write_text(text); Path("r.json").write_text(json.dumps(r))
+    assert cli.run(["local", "db.txt", "home"]) == 0 and cli.run(["local", "db.txt", "home"]) == 0
+    con = sqlite3.connect("home/scout.db"); one = lambda q: con.execute(q).fetchone()[0]
+    assert (one("select count(*) from items"), one("select count(*) from projects"), one("select count(*) from originals")) == (2, 2, 6) and one("select part from items where headline like '%quotes%' and part='projects'") == "projects"
+    back = [json.loads(j) for (j,) in con.execute("select json from originals")]; assert b.overview(wrap(*back), DAY) == b.overview(text, DAY)
+    shown = Path("home/briefs.txt").read_text(); assert "RESEARCH" not in shown and "Why it matters" in shown and "A new way to check quotes" in shown
+    capsys.readouterr(); assert cli.run(["retire", "r.json", "db.txt", "out"]) == 0; said = capsys.readouterr().out; assert said.index("Store lesson.json") < said.index("delete") and Path("out/lesson.json").exists()
+    with pytest.raises(SystemExit): sys.exit(cli.run(["save", "lesson", "r.json", "db.txt"]))
 
 def test_upgrades_need_proof_and_a_decision():
     k, p, c, w = full(); d = db(k, p, c, w); weak = b.knowledge(know(title="Early idea", state="experimental"), db(), DAY)
