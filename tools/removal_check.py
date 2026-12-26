@@ -1,0 +1,35 @@
+"""Removes one protection at a time, in a copy. Each removal must make a test fail."""
+import shutil, subprocess, sys, tempfile
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+home = Path(__file__).parents[1]
+CASES = [("guard.py", a, b) for a, b in [
+ ('if record["made_properly"] != "yes":', 'if False:'), ('host == o or host.endswith("." + o)', 'host.endswith(o)'), ('== "official" and kind == "method":', '== "official":'), (' and result["call"] == "WORTH IT"],', '],'), ('if kind == "code" or found:', 'if kind == "code":'),
+ ('and not said(record.get("again_because"), 20)', 'and False'), ('if row.get("answer") not in VERSUS or not said(row.get("why"), 20):', 'if False:'), ('wrong += card_problems(record)', 'pass'), ('today or date.today(), card_problems(record)', 'today or date.today(), []'),
+ ('if v["decision"] == "WORTH IT" and v["answer"] in', 'if False and v["answer"] in'), ('    if twin:', '    if False:'), ('if not ok or d["seal"] != seal(d):', 'if not ok:'), ('if before and before["decision"] not in SHORT:', 'if False:'), ('if record.get("decision") not in SHORT:', 'if False:'),
+ ('c["area"] == record["area"] and', 'True and'), ('if row.get("state") not in STATES or not said(row.get("note"), 15):', 'if False:'), ('elif row["state"] == "done" and not sourced(row.get("source")):', 'elif False:'), ('unchecked.append(name)', 'pass'),
+ ('if a.get("answer") not in ("real", "harmless") or not said(a.get("why"), 15):', 'if False:'), ('            if shown is None:', '            if False:'), ('elif not link(w.get("source")) and files.find(w.get("source", ""), w["quote"]) is None:', 'elif False:'),
+ ('if hits and all(COMMENT.match(l) for l in hits):', 'if False:'), ('if code and not (checks', 'if False and not (checks'), ('if own(proof["url"], record, words(proof["who"], 80)):', 'if False:'), ('and who.strip().lower() != owner', ''), ('if plain["gain"] == "unknown":', 'if False:'),
+ ('elif measured and not said(proof.get("hardware"), 4):', 'elif False:'), ('    if total < 3:', '    if False:'), ('if SAFE.search(everything):', 'if False:'), ('if digest != found["files_hash"] or found["rules"] != rules_version():', 'if False:'),
+ ('if record["tool"].lower() != found["repo"].lower():', 'if False:'), ('if wanted == 0 and danger != BAD:', 'if False:'), ('call = CALLS[min(wanted, best)]', 'call = CALLS[wanted]'), ('if found and not found["packages"].startswith("ok"):', 'if False:'), ('cap(0, "it is dangerous")', 'pass'),
+ ('cap(1, "its main', 'str("'), ('cap(1, "the plain', 'str("'), ('cap(2, "nobody independent', 'str("'), ('cap(2, "the gain', 'str("'), ('cap(2, "it needs more', 'str("'), ('cap(2, "the danger', 'str("'), ('cap(2, "important checks could not be done: " +', 'str("" +'),
+ ('if site in SHARED else site', 'if False else site'), ('or parse_repo(origin).lower() != repo.lower()', ''), ('path.lstat().st_mode', 'path.stat().st_mode'), ('    if "better" not in changes:', '    if False:'), ('["change"] == "worse":\n        cap', '["change"] == "xx":\n        cap'), ('if record["maturity"] == "research":', 'if False:'), ('if record["applies_to"] == "other models only":', 'if False:')]] + [("base.py", a, b) for a, b in [
+ ('d.get("seal") != g.seal(d)', 'False'), ('state = STATES[best]', 'pass'), ('and not g.own(e["url"], fake, e["who"])', ''), ('if before and not said(r.get("changed"), 15):', 'if False:'), ('if number_claim and not said(e.get("setup"), 4):', 'if False:'), ('any(host == o or host.endswith("." + o) for o in g.OFFICIAL)', 'True'),
+ ('if not evidence:', 'if False:'), ('len(words(r.get("what"), 5000)) > 600:', 'False:'), ('if state != "experimental" and (not steps or not limits):', 'if False:'), ('if replaces and state == "experimental":', 'if False:'), ('for n in missing(r.get("projects") or [], data, "projects"):', 'for n in []:'), ('for n in missing(replaces, data, "knowledge"):', 'for n in []:'),
+ ('if g.SAFE.search(everything):', 'if False:'), ('elif when < today - timedelta(days=RECENT) and not said(i.get("late"), 15):', 'elif False:'), ('if i.get("source") in used:', 'if False:'), ('if not isinstance(stored, list) or not stored or missing(stored, data, "projects", "knowledge"):', 'if False:'),
+ ('or i.get("label") not in LABELS', ''), ('or len(words(n["text"], 5000)) > 600', ''), ('if missing(n.get("stored") or [""], data, "projects", "knowledge"):', 'if False:'), ('if low(r.get("part")) not in data["part"]:', 'if False:'), ('if not proven:', 'if False:'),
+ ('in STATES[1:]]', 'in STATES]'), ('if night and r.get("state") != "recommended":', 'if False:'), ('if night and before and before["state"] != "recommended":', 'if False:'), ('elif r["state"] != "recommended" and not said(r.get("reason"), 10):', 'elif False:'),
+ ('if r.get("state") == "done" and (not before or before["state"] not in ("approved", "done")):', 'if False:'), ('if not steps:', 'if False:')]]
+
+def one(case):
+    name, old, new = case
+    with tempfile.TemporaryDirectory() as t:
+        t = Path(t); shutil.copytree(home / "scout", t / "scout", ignore=shutil.ignore_patterns("__pycache__")); shutil.copytree(home / "tests", t / "tests", ignore=shutil.ignore_patterns("__pycache__"))
+        f = t / "scout" / name; s = f.read_text()
+        if old not in s: return case, "NOT FOUND"
+        f.write_text(s.replace(old, new, 1))
+        return case, "missed" if subprocess.run([sys.executable, "-B", "-m", "pytest", "-xq", "-p", "no:cacheprovider", str(t / "tests/test_guard.py"), str(t / "tests/test_base.py")], capture_output=True).returncode == 0 else ""
+with ThreadPoolExecutor(2) as pool: done = list(pool.map(one, CASES))
+for c, r in done:
+    if r: print(r, c[0], c[1][:90])
+print(sum(not r for _, r in done), "of", len(done), "noticed")

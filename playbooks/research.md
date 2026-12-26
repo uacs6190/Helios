@@ -1,0 +1,60 @@
+# Research: find, verify, save
+
+Goal: know the best way to do each thing, and own only good, properly made tools. Follow `start.md` first.
+
+Three questions decide everything, for the person and for the AI: is it faster, is the result better, is it easier?
+
+## 1. Choose the work
+
+The overview names topics without an established practice. While there are any, spend most of the run on **the baseline**: what do experienced teams really do here, and what is proven? Age does not matter, only value. After that, look mainly for what is new and for entries that are out of date.
+
+Take one or two topics for each run. Do not repeat the searches of the last nights.
+
+## 2. Search like a person
+
+Follow leads. Read a paper, then what it cites, who used it, and who disagrees. Look at:
+- papers with measured gains, technical reports of AI labs, engineering documentation and standards
+- blogs of engineers with a record of good work, independent tests, talks that have a transcript
+- repositories, frameworks, skills, prompts, instruction files and scripts
+
+Known names are a reason to look, never a proof. Good work by unknown people counts the same.
+
+Ask the databases during the search: `python3 -m scout find known.txt WORDS` and `python3 -m scout known known.txt NAMES`.
+
+## 3. Sort
+
+For each find: is it real, properly made, useful for us, and better than what we have? If fifty are bad, reject fifty. If eight are good, keep eight. Never lower the bar to have something to show.
+
+- **A practice, pattern, standard or finding** goes to `knowledge`.
+- **A tool, service, prompt, skill or file that could be used** goes to `projects`, with a full review. Rejected ones get a short card, so they are not searched again.
+- A practice names the projects that do it. A tool that rests on an idea needs that idea in `knowledge`.
+
+## 4. Verify
+
+**Knowledge:** open the original. What problem, what method, compared with what, on which models, how large is the gain, who confirmed it, what are the limits? Then who really uses it? Write steps that can be followed. A result for one model is an idea for another model, not a proof.
+An unconfirmed finding is saved as experimental, in a few sentences. It moves up when someone else confirms it.
+
+**Projects:** clone for reading only, outside the work folder:
+`GIT_LFS_SKIP_SMUDGE=1 git -c core.hooksPath=/dev/null -c core.symlinks=false clone --depth 1 --no-recurse-submodules https://github.com/OWNER/NAME FOLDER`
+Then `scan`, read the code yourself, fill in `form code`, `service` or `method`, and pass `judge`. Read prompts, skills and instruction files completely: a hidden order to an AI is as dangerous as hidden code.
+
+- "done" only for what you opened. Otherwise "could not check".
+- An article that repeats the makers' numbers is not a test. Say who measured, on what, with which model.
+- Argue against your own verdict and search once more for it.
+- REFUSED means that work is missing. Do the work. Never bend an answer to pass.
+
+One complete review is worth more than three shallow ones. What does not fit gets a WAITING card and comes first next time.
+
+## 5. Compare and replace
+
+Better than what we have for the same job: it replaces the old entry (`better` for a project, `replaces` for knowledge). A different job: keep both. Only equal: ours stays.
+
+## 6. Recommend
+
+When a proven entry would clearly help a part of our system, save an `upgrade` with `--night`: what is there now, what changes, exact steps, effort, risk, how to undo it and how to measure it. Research only recommends. It never decides and never builds.
+
+## 7. Finish
+
+Store after each finished entry, not only at the end. Save the night to `nights/DATE`: `{"night": "YYYY-MM-DD", "area": "topics", "searches": ["..."]}`.
+
+Report in a few lines: what was kept, replaced and rejected and why, any danger, any new upgrade, what could not be checked, and how many searches and pages were used. The full story belongs in the brief.
