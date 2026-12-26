@@ -35,7 +35,7 @@ def no(call, text):
     ({}, "established", "tested"), ({"evidence": []}, "tested", None), ({"used_by": USER}, "established", "in use"),
     ({"used_by": USER, "evidence": [know()["evidence"][0], OTHER]}, "established", "established"), ({"evidence": [know()["evidence"][0], OTHER]}, "established", "tested"),
     ({"evidence": [dict(OTHER, url="https://paper.example.org/2")]}, "tested", "experimental"), ({"evidence": [dict(OTHER, kind="official")]}, "tested", "experimental"),
-    ({"evidence": [dict(OTHER, kind="official", url="https://owasp.org/x")], "used_by": USER}, "established", "in use"), ({}, "experimental", "experimental")])
+    ({"evidence": [dict(OTHER, kind="official", url="https://owasp.org/x")], "used_by": USER}, "established", "in use"), ({"evidence": [dict(OTHER, kind="official")], "used_by": USER}, "established", "experimental"), ({}, "experimental", "experimental")])
 def test_the_state_never_exceeds_the_evidence(more, wanted, got):
     r = know(state=wanted, **more)
     if got is None: no(lambda: b.knowledge(r, db(), DAY), "evidence")
