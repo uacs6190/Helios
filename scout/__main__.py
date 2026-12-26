@@ -4,9 +4,9 @@
   find DATABASE WORD [WORD ...]          search both databases and follow the links
   known DATABASE NAME [NAME ...]         were these projects looked at before?
   scan FOLDER owner/name                 fixed checks on a cloned project, writes scan.json
-  form KIND                              an empty form: code, service, method, card, knowledge, brief, upgrade or part
+  form KIND                              an empty form: code, service, method, card, knowledge, brief, upgrade, part or night
   judge record.json DATABASE [scan.json FOLDER]     a full review of a project, writes result.json and card.json
-  save KIND FILE DATABASE [--night]      checks a card, knowledge, brief, upgrade or part and seals the file
+  save KIND FILE DATABASE [--night]      checks a card, knowledge, brief, upgrade, part or night and seals the file
 
 DATABASE is a text file with the saved answers of all collections: projects, knowledge, briefs, upgrades, system and nights.
 """
@@ -66,7 +66,7 @@ def run(args):
             result = base.CHECK[kind](load(file), data, base.date.today(), **more)
             write(file, result)
             state = f" State: {result['state']}" + (f", lowered from {result['asked_state']} because of the evidence" if result.get("asked_state", result["state"]) != result["state"] else "") if "state" in result else ""
-            print(f"Passed.{state} Store {file} unchanged in the collection {dict(knowledge='knowledge', brief='briefs', upgrade='upgrades', part='system')[kind]}.")
+            print(f"Passed.{state} Store {file} unchanged in the collection {dict(knowledge='knowledge', brief='briefs', upgrade='upgrades', part='system', night='nights')[kind]}.")
         case _:
             print(__doc__)
             return 2

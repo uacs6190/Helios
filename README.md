@@ -20,6 +20,7 @@ Claude is in the middle. It searches the internet freely, reads, compares and de
 |---|---|---|
 | For | Knowing what happens in AI and what it means | Deciding what to use, change or drop |
 | How | A newsletter every few days | A conversation at any time |
+| Order | Alerts, news, research and papers, projects. Grouped by domain of AI | By question |
 | Result | Items that are saved in the databases | Upgrades with exact steps, built after a yes |
 
 Both read and write the same databases. A brief item must be saved in one of them. A practice names the projects that do it. An upgrade must point to its evidence.
@@ -30,7 +31,8 @@ Both read and write the same databases. A brief item must be saved in one of the
 - A skipped check gives no verdict. A project's own words are no proof. A number needs an outside test.
 - A serious warning in the code can be explained, but not removed.
 - A practice counts as established only with several sources and known users. Unconfirmed findings stay short notes.
-- Old news, repeated sources and unsaved items are refused in the brief.
+- Old news, repeated sources and unsaved items are refused in the brief. An empty part needs a reason.
+- A research run that looked only for news, or that skipped the leading projects of its domain, is refused.
 - At night, research can recommend an upgrade. Only a conversation can approve one.
 - Entries carry a seal. An entry that was changed later is reported and not used.
 
@@ -40,7 +42,7 @@ The seal shows mistakes and careless changes. It does not stop someone who has f
 
 | Path | What it is |
 |---|---|
-| `playbooks/` | How Claude works: `start`, `research`, `brief`, `workbench` |
+| `playbooks/` | How Claude works: `start`, `research`, `brief`, `workbench`, `feedback` |
 | `scout/` | Rules, code scanner and search over both databases. Python 3.12, no other packages |
 | `page/` | The page with the brief, workbench, knowledge and projects |
 | `tools/pack.py` | Packs rules and playbooks for the store |
