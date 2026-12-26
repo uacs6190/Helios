@@ -74,10 +74,11 @@ def local(text, file):
     briefs = sorted(data["brief"].values(), key=lambda b: b["date"], reverse=True)
     table("briefs", ("date", "title", "summary", "learn"), briefs)
     table("alerts", ("date", "kind", "text", "until", "source"), [{"date": b["date"], **a} for b in briefs for a in b.get("alerts", [])])
+    table("dangers", ("date", "headline", "text", "do", "source", "published", "stored"), [{"date": b["date"], **x} for b in briefs for x in b.get("dangers", [])])
     table("items", ("date", "part", "topic", "headline", "what", "matters", "for_us", "action", "label", "source", "published", "stored", "new", "replaced_by", "made_by", "maker_kind"),
           [{"date": b["date"], "part": part, **i, **made(i)} for b in briefs for part in base.SECTIONS for i in b.get(part, [])])
     table("knowledge", ("title", "topic", "kind", "state", "what", "why_it_works", "how_to_use", "limits", "source", "published", "made_by", "maker_kind", "trusted_by"), [{**k, **made(k)} for k in data["knowledge"].values()])
-    table("projects", ("tool", "area", "status", "decision", "what", "why", "positives", "negatives", "link", "looked", "made_by", "maker_kind", "trusted_by"), [{**c, **made(c), "status": base.status(c, data)} for c in data["projects"]])
+    table("projects", ("tool", "area", "status", "decision", "what", "why", "positives", "negatives", "cautions", "quick_look", "asked_for", "link", "looked", "made_by", "maker_kind", "trusted_by"), [{**c, **made(c), "quick_look": [f"{k}: {v}" for k, v in c.get("quick", {}).items()], "asked_for": "yes" if c.get("suggested") else "", "status": base.status(c, data)} for c in data["projects"]])
     table("papers", ("title", "topic", "authors", "published", "version", "read", "gist", "question", "method", "results", "limits", "use", "terms", "supports", "missing", "link", "pdf"),
           [{**x, "results": [f"{i['found']} ({i['where']})" for i in x["results"]], "terms": [f"{i['word']}: {i['meaning']}" for i in x["terms"]]} for x in data["paper"].values()])
     table("lessons", ("title", "topic", "retired", "replaced_by", "why", "lessons", "sources"), data["lesson"].values())
@@ -104,6 +105,9 @@ def readable(text):
     out, names = [], {"news": "NEWS", "research": "RESEARCH AND PAPERS", "projects": "PROJECTS"}
     for b in sorted(base.read(text)["brief"].values(), key=lambda b: b["date"], reverse=True):
         out += ["=" * 70, f"{b['date']}  {b['title']}", "=" * 70, "", b["summary"], ""]
+        out += ["DO THIS", *(f"- {x['what']} Takes: {x['takes']}. Gain: {x['gain']}" for x in b["do"]), ""] if b.get("do") else []
+        out += ["DECIDE THIS", *(f"- {x['question']}? {x['why']} Effort: {x['effort']}. Risk: {x['risk']}" for x in b["decide"]), ""] if b.get("decide") else []
+        out += ["DANGER", *(f"- {x['headline']}. {x['text']} What to do: {x['do']} {x['source']}" for x in b["dangers"]), ""] if b.get("dangers") else []
         out += ["ALERTS", *(f"- {a['text']}" + (f" Until {a['until']}." if a["until"] else "") + f" {a['source']}" for a in b.get("alerts", [])), ""] if b.get("alerts") else []
         for part, name in names.items():
             out += [name, ""] if b.get(part) else []
@@ -113,4 +117,5 @@ def readable(text):
                 out += [f"{i['source']}, {i['published']}", ""]
         out += ["NOT PROVEN YET", *(f"- {n['text']} {n['source']}" for n in b["footnotes"]), ""] if b["footnotes"] else []
         out += ["WORTH UNDERSTANDING", b["learn"], ""] if b.get("learn") else []
+        out += ["WORDS EXPLAINED", *(f"- {t['word']}: {t['meaning']}" for t in b["terms"]), ""] if b.get("terms") else []
     return "\n".join(out)

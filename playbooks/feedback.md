@@ -3,15 +3,17 @@
 When the person criticises a result of Scout or suggests an improvement, the project itself changes in the same conversation. An apology or a better answer alone is not enough, because the next session starts from the project.
 
 1. **Find the cause.** Which rule, step or missing check let it happen? One complaint often stands for a whole class of mistakes. Fix the class.
-2. **Make it a general rule.** Write what holds from now on, in neutral words. Leave out who said it, when, the words that were used and the examples that were given.
-3. **Put it where it works best:**
+2. **Choose the smallest change that solves it.** Often that is one line in a playbook. New code only when a line would not be enough.
+3. **Make it a general rule.** Write what holds from now on, in neutral words. Leave out who said it, when, the words that were used and the examples that were given.
+4. **Put it where it works best:**
    - A program can check it: a rule in `scout/` with a test that fails without it.
    - It needs judgement: one clear line in the right playbook. Replace the old line, do not add a second one beside it.
    - It is about how things look: `page/index.html`, and the order in `brief.md`.
-4. **Test.** Follow the list in `CLAUDE.md`.
-5. **Put it into the repository.** Find the repository named scout, make a branch, commit, open a pull request and merge it when all tests pass. The feedback is the permission for this. Then pack and publish to the store, so that the next session has it.
-6. **Repair the result.** Redo what was criticised under the new rule and store it.
-7. **Say in a few lines** what changed, where, and what could not be changed.
+5. **Test.** Follow the list in `CLAUDE.md`.
+6. **Put it into the repository.** Find the repository named scout, make a branch, commit, open a pull request and merge it when all tests pass. The feedback is the permission for this. Then pack and publish to the store, so that the next session has it.
+7. **Repair the result.** Redo what was criticised under the new rule and store it.
+8. **Check that it helped.** Compare the next result with the one that was criticised, and record it under `last_change` of the run. A change that made nothing better is taken back.
+9. **Say in a few lines** what changed, where, and what could not be changed.
 
 If the repository cannot be reached, say so plainly and keep the finished change ready. Never claim that it was saved.
 

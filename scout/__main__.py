@@ -1,8 +1,9 @@
 """Scout: one base for the brief and the workbench.
 
-  overview DATABASE                      our system, upgrades, knowledge, last briefs and projects
+  overview DATABASE [DOMAIN]             the short start of a session, or everything about one domain
   find DATABASE WORD [WORD ...]          search both databases and follow the links
   known DATABASE NAME [NAME ...]         were these projects looked at before?
+  intake FILE DATABASE FOLDER            a pasted list of projects: which ones are known, which are new
   paper DATABASE [WORD ...]              the full reading notes that fit, or the list of all papers
   scan FOLDER owner/name                 fixed checks on a cloned project, writes scan.json
   form KIND                              an empty form: code, service, method, card, knowledge, brief, upgrade, part, night, lesson or paper
@@ -19,7 +20,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import base, guard, keep
+from . import base, guard, keep, paste
 from .archive import LimitExceeded
 from .model import LEAD
 
@@ -42,10 +43,19 @@ def run(args):
     match args:
         case ["overview", database]:
             print(base.overview(text_of(database)))
+        case ["overview", database, topic] if topic in guard.AREAS:
+            print(base.domain(text_of(database), topic))
         case ["find", database, *words] if words:
             print(base.find(text_of(database), words))
         case ["known", database, *names] if names:
             print(guard.were_known(text_of(database), names))
+        case ["intake", file, database, folder]:
+            lines, marked = paste.intake(text_of(file), text_of(database))
+            print("\n".join(lines))
+            Path(folder).mkdir(parents=True, exist_ok=True)
+            for name, c in marked.items():
+                write(Path(folder) / f"{name}.json", c)
+                print(f"Store {name}.json as projects/{name}. It now shows that the person asked for it")
         case ["paper", database, *words]:
             print(base.papers(text_of(database), words) or "No note fits.")
         case ["form", kind] if kind in base.FORMS or kind in ("code", "service", "method", "card"):

@@ -6,11 +6,16 @@ Three questions decide everything, for the person and for the AI: is it faster, 
 
 ## 1. Choose the work
 
-The overview names topics without an established practice. While there are any, spend most of the run on **the baseline**: what do experienced teams really do here, and what is proven? Age does not matter, only value. After that, look mainly for what is new and for entries that are out of date.
+Start from what our system needs. "Good" has no meaning before it is clear what it is good for.
 
-Take one or two domains for each run. Do not repeat the searches of the last nights.
+1. **Weak points first.** The overview lists them for each part of our system, together with open upgrades. Choose the one or two that cost the most time or quality. When the person names something that goes wrong or takes too long, store it as a weak point of its part (`form part`) and start there.
+2. **What they asked for.** Waiting projects with the mark "asked for by the person" come before other waiting projects.
+3. **One free place in every run** for something good that nobody was looking for, from any domain.
 
-**Start with the leaders of the domain.** Before anything else, list the projects and papers that most people use and that respected engineers build or recommend. Every one of them gets an entry, also when it is rejected, so that the reason is known. A famous project that is missing in the databases is a gap to close first.
+The news part always looks at all domains. A domain without a proven practice is filled when our system needs it, not to fill the list. For it, ask what experienced teams really do and what is proven. Age does not matter, only value.
+Do not repeat the searches of the last nights.
+
+**Start with the leaders of the domain.** Before anything else, list the projects and papers that most people use and that respected engineers build or recommend. Every one of them gets an entry, also when it is rejected, so that the reason is known. For a rejected one, a short card is enough. A famous project that is missing in the databases is a gap to close first.
 
 Every run searches for all three: news, research and papers, projects. A run that found only news is not finished.
 
@@ -45,6 +50,7 @@ Then `scan`, read the code yourself, fill in `form code`, `service` or `method`,
 - "done" only for what you opened. Otherwise "could not check".
 - An article that repeats the makers' numbers is not a test. Say who measured, on what, with which model.
 - Argue against your own verdict and search once more for it.
+- Write down every caution. A small one is shown beside the verdict and does not lower it, so there is no reason to leave it out. What was not checked, a real danger or missing outside proof does lower it.
 - REFUSED means that work is missing. Do the work. Never bend an answer to pass.
 
 One complete review is worth more than three shallow ones. What does not fit gets a WAITING card and comes first next time.
@@ -72,6 +78,6 @@ When a proven entry would clearly help a part of our system, save an `upgrade` w
 
 ## 7. Finish
 
-Store after each finished entry, not only at the end. Then record the run: `form night`, `save night FILE known.txt`, and store it in `nights` under its date. It is refused when one of the three kinds was not searched, or when the leaders of the domain are not stored.
+Store after each finished entry, not only at the end. Look back at the last change of Scout: is this result better because of it? Say it under `last_change`. When it is worse or shows no gain twice, propose to take the change back. Then record the run: `form night`, `save night FILE known.txt`, and store it in `nights` under its date. It is refused when one of the three kinds was not searched, or when the leaders of the domain are not stored.
 
 Report in a few lines: what was kept, replaced and rejected and why, any danger, any new upgrade, what could not be checked, and how many searches and pages were used. The full story belongs in the brief.

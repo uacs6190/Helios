@@ -13,7 +13,7 @@ CASES = [("guard.py", a, b) for a, b in [
  ('elif measured and not said(proof.get("hardware"), 4):', 'elif False:'), ('    if total < 3:', '    if False:'), ('if SAFE.search(everything):', 'if False:'), ('if digest != found["files_hash"] or found["rules"] != rules_version():', 'if False:'),
  ('if record["tool"].lower() != found["repo"].lower():', 'if False:'), ('if wanted == 0 and danger != BAD:', 'if False:'), ('call = CALLS[min(wanted, best)]', 'call = CALLS[wanted]'), ('if found and not found["packages"].startswith("ok"):', 'if False:'), ('cap(0, "it is dangerous")', 'pass'),
  ('cap(1, "its main', 'str("'), ('cap(1, "the plain', 'str("'), ('cap(2, "nobody independent', 'str("'), ('cap(2, "the gain', 'str("'), ('cap(2, "it needs more', 'str("'), ('cap(2, "the danger', 'str("'), ('cap(2, "important checks could not be done: " +', 'str("" +'),
- ('if site in SHARED else site', 'if False else site'), ('or parse_repo(origin).lower() != repo.lower()', ''), ('path.lstat().st_mode', 'path.stat().st_mode'), ('    if "better" not in changes:', '    if False:'), ('["change"] == "worse":\n        cap', '["change"] == "xx":\n        cap'), ('if record["maturity"] == "research":', 'if False:'), ('if record["applies_to"] == "other models only":', 'if False:')]] + [("base.py", a, b) for a, b in [
+ ('if site in SHARED else site', 'if False else site'), ('or parse_repo(origin).lower() != repo.lower()', ''), ('path.lstat().st_mode', 'path.stat().st_mode'), ('    if "better" not in changes:', '    if False:'), ('["change"] == "worse":\n        cap', '["change"] == "xx":\n        cap'), ('if record["maturity"] == "research":', 'if False:'), ('if record["applies_to"] == "other models only" and', 'if False and')]] + [("base.py", a, b) for a, b in [
  ('d.get("seal") != g.seal(d)', 'False'), ('state = STATES[best]', 'pass'), ('and not g.own(e["url"], fake, e["who"])', ''), ('if before and not said(r.get("changed"), 15):', 'if False:'), ('if number_claim and not said(e.get("setup"), 4):', 'if False:'), ('any(host == o or host.endswith("." + o) for o in g.OFFICIAL)', 'True'),
  ('if not evidence:', 'if False:'), ('len(words(r.get("what"), 5000)) > 600:', 'False:'), ('if state != "experimental" and (not steps or not limits):', 'if False:'), ('if replaces and state == "experimental":', 'if False:'), ('for n in missing(r.get("projects") or [], data, "projects"):', 'for n in []:'), ('for n in missing(replaces, data, "knowledge"):', 'for n in []:'),
  ('if g.SAFE.search(everything):', 'if False:'), ('elif part == "news" and when < today - timedelta(days=RECENT):', 'elif False:'), ('or missing(stored, data, *where):', 'or False:'),
@@ -38,6 +38,17 @@ CASES += [("keep.py", a, b) for a, b in [
  ('{base.low(x) for x in d["supports"]} <= names', '{base.low(x) for x in d["supports"]} & names'), ('if re.fullmatch(r"https://[a-z0-9.-]+/[A-Za-z0-9._/-]+", x["pdf"]):', 'if True:')]]
 CASES += [("keep.py", a, b) for a, b in [
  ('<= names and', '& names and'), ('briefs[i] = g.sealed(short)', 'briefs[i] = short'), ('d["tool"] in cards or', 'False or')]]
+
+CASES += [("guard.py", a, b) for a, b in [
+ ('(inspect.getsource(f) for f in (_judge, own, rivals))', '(inspect.getsource(f) for f in (judge,))'), ('danger = BAD if level == 2 else OPEN if gaps else WARN if level else CLEAR', 'danger = BAD if level == 2 else WARN if level else OPEN if gaps else CLEAR'),
+ ('if explained and record["standing"] not in FIRM:', 'if False:'), ('and record["area"] not in RUNS_OTHERS:', 'and True:'), ('elif before and not said(record.get("again_because"), 15):', 'elif False:'), ('    if suggested(record, before):\n', '    if False:\n'), ('or bool(before and before.get("suggested"))', ''),
+ ('"cautions": result["danger_reasons"][:6]', '"cautions": []')]]
+CASES += [("base.py", a, b) for a, b in [
+ ('if twin := next((i for i in here if alike(i, item)), None):', 'if False:'), (' + b.get("dangers", []) + b["footnotes"]]', ' + b["footnotes"]]'), ('        fresh(name, x)\n', '        pass\n'), ('if missing(x.get("stored") or [""], data, "projects", "knowledge"):', 'if False:'), ('if not rows(r.get("do")) and not said(nothing.get("do"), 30):', 'if False:'),
+ ('if len(rows(r.get("do"))) > 3:', 'if False:'), ('and proven(n, data) >= 1 or (c :=', 'or (c :='), ('and c["decision"] == "WORTH IT" for n in rests):', 'for n in rests):'), ('if re.search(rf"\\b{re.escape(w)}s?\\b", shown) and', 'if False and'), ('if u["state"] == "recommended"]\n    return finish("brief"', ']\n    return finish("brief"'),
+ ('if change.get("effect") not in EFFECTS or not said(change.get("seen"), 20):', 'if False:'), ('    if empty:\n', '    if False:\n')]]
+CASES += [("paste.py", a, b) for a, b in [
+ ('if line.rstrip().endswith(":") and not ADDRESS.search(line):', 'if False:'), ('if not NOT_A_REPO.match(r)', 'if True'), ('out.setdefault(g.plain_name(name), (name, kind))', 'out.setdefault(name, (name, kind))'), ('if not card.get("suggested"):', 'if True:'), ('elif base.low(name) in gone:', 'elif False:')]]
 
 def one(case):
     name, old, new = case

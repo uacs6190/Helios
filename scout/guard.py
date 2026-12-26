@@ -1,6 +1,7 @@
 """The rules around a review. Claude finds, reads and decides. This file makes sure that no check was skipped, that quotes
 are real, and that a verdict is not better than its evidence. It never runs anything from a project."""
 import hashlib
+import inspect
 import json
 import os
 import re
@@ -45,6 +46,8 @@ MATURITY = ("research", "tested", "in use", "established")
 APPLIES = ("any model", "Claude", "other models only")
 STANDING = ("standard", "established", "new", "niche", "unknown")      # how it stands in its field, with a source under used_by
 MADE = ("yes", "partly", "no")
+RUNS_OTHERS = ("local-ai", "free-apis")              # here a tool for other models is the point and no reason against it
+FIRM = ("standard", "established")
 SHORT = ("PASSED", "WAITING")                       # looked at but not reviewed in full
 VERSUS = ("better", "similar", "worse", "different job")
 
@@ -111,6 +114,11 @@ SHARED = ("github.com", "gist.github.com", "huggingface.co", "npmjs.com", "pypi.
           "news.ycombinator.com", "youtube.com", "x.com", "linkedin.com")
 
 
+QUICK = {"danger": "which reports of malware, leaks or takeovers were searched, and what was found",
+         "proof": "who outside the makers tested it, and with what result, or that nobody was found",
+         "compared": "how it differs from what we have, and from the simplest known way"}
+
+
 class Refused(Exception):
     """The record breaks a rule. The message lists everything that is wrong."""
 
@@ -120,8 +128,14 @@ def seal(record):
     return hashlib.sha256((json.dumps(body, sort_keys=True, ensure_ascii=False)).encode()).hexdigest()
 
 
+def verdict_rules():
+    """Changes only when the rules for a verdict change. A change of the display or of the brief leaves the reviews valid."""
+    parts = [*(inspect.getsource(f) for f in (_judge, own, rivals)), (Path(__file__).parent / "checks.py").read_text(encoding="utf-8"), repr((CHECKS, VITAL, DANGER_CHECKS, OFFICIAL, SHARED, RUNS_OTHERS, FIRM))]
+    return hashlib.sha256("\n".join(parts).encode()).hexdigest()[:16]
+
+
 def rules_version():
-    """Changes when any rule changes, so that a card says under which rules it was judged."""
+    """Changes with any part of the program, so that a scan and its review come from the same version."""
     digest = hashlib.sha256()
     for path in sorted(Path(__file__).parent.glob("*.py")):
         digest.update(path.read_bytes())
@@ -205,7 +219,8 @@ CARD.update(MADE_BY)
 def template(kind):
     if kind == "card":
         return {"tool": "owner/name or product name", "link": "https://...", "area": "one of: " + ", ".join(AREAS), "what": "two or three sentences",
-                **CARD, "decision": "PASSED or WAITING", "why": "why it was not chosen, or why it is worth a review later", "version": "if known"}
+                **CARD, "decision": "PASSED or WAITING", "why": "why it was not chosen, or why it is worth a review later", "version": "if known",
+                "again_because": "only for a project that is stored already: what changed", "suggested": "true when the person asked for it, otherwise false", "quick": dict(QUICK)}
     table = CHECKS[kind]
     record = {
         "kind": kind, "tool": "owner/name or product name", "link": "https://...", "area": "one of: " + ", ".join(AREAS),
@@ -399,7 +414,7 @@ def _judge(record, known, found, folder, today):
             unchecked.append(name)
 
     # 2. Every warning of the fixed scan is answered. A serious one can be explained, but not removed.
-    level, reasons = 0, []
+    level, reasons, explained = 0, [], False
     answers = record.get("scan_answers") if isinstance(record.get("scan_answers"), dict) else {}
     for f in (found or {}).get("findings", []):
         if f["level"] == LEAD:
@@ -413,7 +428,7 @@ def _judge(record, known, found, folder, today):
             if shown is None:
                 wrong.append(f"scan_answers.{f['id']}: 'harmless' needs an exact quote from code. Comments and documents do not count")
             elif f["level"] == DANGER:
-                level = max(level, 1)
+                level, explained = max(level, 1), True
                 reasons.append(f"serious scan warning explained but not removed: {f['title']}")
         else:
             level = max(level, 2 if f["level"] == DANGER else 1)
@@ -499,16 +514,13 @@ def _judge(record, known, found, folder, today):
         raise Refused("\n".join(wrong))
 
     # 6. The three answers.
-    if level:
-        danger = (None, WARN, BAD)[level]
-    else:
-        gaps = [n for n in DANGER_CHECKS[kind] if n in unchecked]
-        if found and found["unread"]:
-            gaps.append(f"{len(found['unread'])} files too large to read")
-        if found and not found["packages"].startswith("ok"):
-            gaps.append("the published package")
-        danger = OPEN if gaps else CLEAR
-        reasons += [f"not checked: {g}" for g in gaps]
+    gaps = [n for n in DANGER_CHECKS[kind] if n in unchecked]
+    if found and found["unread"]:
+        gaps.append(f"{len(found['unread'])} files too large to read")
+    if found and not found["packages"].startswith("ok"):
+        gaps.append("the published package")
+    danger = BAD if level == 2 else OPEN if gaps else WARN if level else CLEAR      # a caution never hides that something was not checked
+    reasons += [f"not checked: {g}" for g in gaps]
     yes, no, own_word = counts["confirmed"], counts["contradicted"], counts["own word"]
     if no and no >= yes:
         substance = HYPE
@@ -534,8 +546,10 @@ def _judge(record, known, found, folder, today):
         cap(1, "its main claims do not hold up")
     if plain["gain"] == "none":
         cap(1, "the plain alternative does the same")
-    if danger in (WARN, OPEN):
+    if danger == OPEN:
         cap(2, "the danger question is still open")
+    if explained and record["standing"] not in FIRM:           # a stranger could explain away a real attack, a known project is watched by many
+        cap(2, "a serious scan warning was explained, and the project is not established enough to rely on that")
     if substance in (PARTLY, OPEN):
         cap(2, "too little of what it claims is confirmed")
     if proof == "weak":
@@ -559,7 +573,7 @@ def _judge(record, known, found, folder, today):
         cap(2, "it lowers the quality")
     if record["maturity"] == "research":
         cap(2, "it is still research")
-    if record["applies_to"] == "other models only":
+    if record["applies_to"] == "other models only" and record["area"] not in RUNS_OTHERS:
         cap(2, "it is made for other models: take the idea, not the tool")
     for v in versus:
         if v["decision"] == "WORTH IT" and v["answer"] in ("worse", "similar"):
@@ -575,7 +589,7 @@ def _judge(record, known, found, folder, today):
     result = {
         "tool": record["tool"], "link": record["link"], "kind": kind, "area": record["area"], "what": words(record["what"], 600),
         **card_part(record), "against_known": versus, "judged": today.isoformat(), "call": call, "danger": danger, "substance": substance, "proof": proof,
-        "claude_wanted": record["call"], "limited_by": limits if wanted > best else [], "danger_reasons": reasons[:12],
+        "suggested": suggested(record, before), "claude_wanted": record["call"], "limited_by": limits if wanted > best else [], "danger_reasons": reasons[:12],
         "reason": words(record["reason"]), "sure": record["sure"], "would_change": words(record["would_change"], 600),
         "catch": words(record["catch"], 600), "against": words(record["against"]), "claims": claims, "claim_counts": counts,
         "plain_alternative": {k: words(plain.get(k), 600) for k in ("name", "comparison", "gain")},
@@ -583,7 +597,7 @@ def _judge(record, known, found, folder, today):
         **effect_part(record), "maturity": record["maturity"], "standing": record["standing"], "made_properly": record["made_properly"], "needs": {"vram_gb": needs["vram_gb"], "ram_gb": needs["ram_gb"], "other": words(needs.get("other"), 300)},
         "checks": {n: {"state": given[n]["state"], "note": words(given[n]["note"], 500), "source": words(given[n].get("source"), 300)} for n in table},
         "version": found["commit"] if found else today.isoformat(), "files_hash": found["files_hash"] if found else "",
-        "installs": found["installs"] if found else [], "rules": rules_version()}
+        "installs": found["installs"] if found else [], "rules": verdict_rules()}
     result["seal"] = seal(result)
     return result
 
@@ -664,7 +678,12 @@ def make_card(result):
                    "danger": result["danger"], "proof": result["proof"], "standing": result["standing"], "made_properly": result["made_properly"],
                    "effect": result["effect"], "applies_to": result["applies_to"], "maturity": result["maturity"], "version": result["version"], "files_hash": result["files_hash"],
                    "better_than": [v["tool"] for v in result["against_known"] if v["answer"] == "better" and result["call"] == "WORTH IT"],
-                   "would_change": result["would_change"], "looked": result["judged"], "depth": "full review", "rules": rules_version()})
+                   "would_change": result["would_change"], "looked": result["judged"], "depth": "full review", "suggested": result["suggested"], "cautions": result["danger_reasons"][:6], "rules": result["rules"]})
+
+
+def suggested(record, before):
+    """Did the person ask for this project? That stays known through every later review."""
+    return record.get("suggested") is True or bool(before and before.get("suggested"))
 
 
 def sealed(record):
@@ -685,11 +704,17 @@ def short_card(record, known, today=None):
     before = same(record.get("tool"), known, record.get("also_known_as"))
     if before and before["decision"] not in SHORT:
         wrong.append(f"tool: {before['tool']} already has a full review ({before['decision']}). A short card must not replace it")
+    elif before and not said(record.get("again_because"), 15):
+        wrong.append(f"again_because: {before['tool']} was looked at on {before['looked']} ({before['decision']}: {before['why'][:120]}). Say what changed, or leave it")
+    quick = record.get("quick") if isinstance(record.get("quick"), dict) else {}
+    if suggested(record, before):
+        wrong += [f"quick.{k}: {q}" for k, q in QUICK.items() if not said(quick.get(k), 25)]
     if wrong:
         raise Refused("\n".join(wrong))
     return sealed({"tool": record["tool"], "link": record["link"], "area": record["area"], "what": words(record["what"], 600), **card_part(record),
                    "decision": record["decision"], "why": words(record["why"], 600), "version": words(record.get("version"), 80),
-                   "looked": today.isoformat(), "depth": "quick look", "rules": rules_version()})
+                   "suggested": suggested(record, before), "quick": {k: words(quick.get(k), 400) for k in QUICK if said(quick.get(k), 2)},
+                   "looked": today.isoformat(), "depth": "quick look"})
 
 
 def documents(text):
@@ -746,35 +771,45 @@ def rivals(record, known):
 
 def show(c, beaten=()):
     winner = f"  [beaten by {beaten[plain_name(c['tool'])]}]" if plain_name(c["tool"]) in beaten else ""
-    old = "" if c.get("rules") == rules_version() else "  [judged under older rules]"
+    old = "" if c.get("depth") != "full review" or c.get("rules") == verdict_rules() else "  [judged under older rules]"
     state = "".join(f", {k}: {c[f]}" for k, f in (("standing", "standing"), ("made properly", "made_properly"), ("proof", "proof")) if c.get(f))
     return "\n".join([f"{c['tool']}: {c['decision']}, {c.get('depth', '')} on {c['looked']}{winner}{old}", *([f"   made by: {c['maker']['name']} ({c['maker']['kind']})"] if c.get("maker") else []), f"   job: {c['job']}{state}", *([f"   effect: {effect_line(c)}. For {c['applies_to']}"] if c.get("effect") else []), f"   {c['what']}",
-                      f"   why: {c['why']}", *(f"   + {p}" for p in c["positives"]), *(f"   - {n}" for n in c["negatives"])])
+                      f"   why: {c['why']}", *(f"   + {p}" for p in c["positives"]), *(f"   - {n}" for n in c["negatives"]), *(f"   ! {x}" for x in c.get("cautions", [])), *(f"   {k}: {v}" for k, v in c.get("quick", {}).items())])
 
 
-def history(text, today=None):
+def brief_line(c, size=110):
+    """One line for the overview. The command find shows the whole card."""
+    text = c["what"] if len(c["what"]) <= size else c["what"][:size].rsplit(" ", 1)[0] + " ..."
+    return f"{c['tool']}: {c['decision']}{', asked for by the person' if c.get('suggested') else ''}. {text}"
+
+
+def history(text, area=None):
+    """The projects. In full for one domain, otherwise only what a session has to know at its start."""
     cards, nights, broken = read_database(text)
     beaten = {plain_name(t): c["tool"] for c in cards for t in c.get("better_than", [])}
     newest = lambda some: sorted(some, key=lambda c: c["looked"], reverse=True)
     out = []
     if broken:
         out += ["PROBLEM: these cards were changed or did not pass the rules. Do not trust them, and say so in the report:", *broken, ""]
-    out.append(f"{len(cards)} projects are known.")
-    for area, meaning in AREAS.items():
-        here = [c for c in cards if c["area"] == area]
-        out += ["", f"== {area}: {meaning}"]
-        full = newest(c for c in here if c["decision"] == "WORTH IT" and plain_name(c["tool"]) not in beaten) + newest(
-            c for c in here if c["decision"] == "WATCH")[:8]
-        waiting = newest(c for c in here if c["decision"] == "WAITING")[:10]
+    out.append(f"{len(cards)} projects are known. Ask with the command known before looking at any project.")
+    for name, meaning in AREAS.items():
+        here = [c for c in cards if c["area"] == name]
+        if not here or area and name != area:
+            continue
+        full = newest(c for c in here if c["decision"] == "WORTH IT" and plain_name(c["tool"]) not in beaten) + newest(c for c in here if c["decision"] == "WATCH")
+        waiting = newest(c for c in here if c["decision"] == "WAITING")
+        rest = [c for c in newest(here) if c not in full and c not in waiting]
+        out += ["", f"== {name}: {meaning}"]
+        if not area:
+            out += [brief_line(c) for c in full] + ([f"waiting for a review: {', '.join(c['tool'] + ' (asked for by the person)' * bool(c.get('suggested')) for c in sorted(waiting, key=lambda c: not c.get('suggested')))}"] if waiting else []) + ([f"not chosen or replaced: {len(rest)}"] if rest else [])
+            continue
         out += ["WHAT WE HAVE", *(show(c, beaten) for c in full)] if full else ["Nothing worth it or to watch yet."]
         out += ["WAITING FOR A REVIEW", *(show(c) for c in waiting)] if waiting else []
-        rest = [c for c in newest(here) if c not in full and c not in waiting]
         out += ["NOT CHOSEN OR REPLACED"] * bool(rest) + [
             f"{c['tool']}: " + (f"replaced by {beaten[plain_name(c['tool'])]}" if c["decision"] == "WORTH IT" else c["decision"])
-            + f" on {c['looked']}. {c['why'][:140]}" for c in rest[:80]]
-        out += [f"and {len(rest) - 80} more, ask with the command known"] if len(rest) > 80 else []
+            + f" on {c['looked']}. {c['why'][:200]}" for c in rest]
     nights = sorted(nights, key=lambda n: str(n.get("night")), reverse=True)[:7]
-    out += ["", "LAST NIGHTS, search for something else", *(f"{n.get('night')} {n.get('area')}: {'; '.join(map(str, n['searches']))[:400]}" for n in nights)]
+    out += ["", "LAST NIGHTS, search for something else", *(f"{n.get('night')} {n.get('area')}: {'; '.join(map(str, n['searches']))[:400]}" for n in nights)] if nights and not area else []
     return "\n".join(out)
 
 

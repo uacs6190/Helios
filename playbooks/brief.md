@@ -8,10 +8,13 @@ It is written from the databases, so nothing gets lost between research and read
 
 The program checks that all parts are there. Inside each part, items are grouped by domain, and every group has its heading, so that the reader always knows which field of AI an item belongs to. `form brief` shows the domains.
 
-1. **Alerts:** short heads-ups, no analysis.
-2. **News:** what was released or happened in the last 14 days.
-3. **Research and papers:** techniques, studies and best practices.
-4. **Projects:** repositories and tools, with their verdict.
+1. **Do this:** at most three things that are worth doing now, each with the time it takes and what it brings. It rests on something tested or on an alert of this brief. When nothing is worth doing, say why.
+2. **Decide this:** the program puts every upgrade here that waits for a yes. In the chat, ask it as a plain question.
+3. **Danger:** everything harmful in one place: what happens, who is hit, and how to stay clear of it.
+4. **Alerts:** short heads-ups, no analysis.
+5. **News:** what was released or happened in the last 14 days.
+6. **Research and papers:** techniques, studies and best practices.
+7. **Projects:** repositories and tools, with their verdict.
 
 After that come early signs, one thing to learn, and what changed in the databases.
 
@@ -21,7 +24,8 @@ One or two sentences: what it is, who gets it, until when, what to do. They need
 - `offer`: extra usage, free access or a trial for something we use or could use
 - `deadline`: something is switched off, or a decision is due
 - `change`: a default or a limit that changes how we work
-- `security`: an update that should be installed now
+
+An update against a danger belongs to the danger part, with what to do.
 
 Give the last day under `until` whenever the source names one. An alert is sent once.
 
@@ -35,6 +39,7 @@ For each item ask: what will the reader do or understand differently? If there i
 - A part with nothing good stays empty, and `nothing` says what was searched. Never leave a part out because it was not searched.
 - **Official facts** about something many people use are the best news: new, documented, and true without conditions. Save them as knowledge of the kind `fact`.
 - **Never tell anything twice.** The program compares every item and alert with all earlier briefs, by source, by entry and by text. A known subject comes back only when there is something new, and `new` says what we did not know then.
+- **Tell a story once.** Findings with the same message become one item that names all of them, with the best proof.
 - Leave out: things that stayed the same, small differences in price or score, small product updates, marketing, funding, opinions without evidence, and anything an earlier brief already had.
 
 ## Write each item
@@ -44,7 +49,8 @@ For each item ask: what will the reader do or understand differently? If there i
 3. **For us:** where it fits in our system. `action` says use, try, watch or know.
 4. **Label:** `confirmed` when someone without ties to the makers showed it. `official` for a plain fact that the maker documents: a release, an ability, a limit, a date. `company claim` for every promise of speed, savings or quality that only the maker measured.
 
-5. **Maker:** the company, lab or person behind it, with its kind. For an alert, `from` names the sender.
+5. **Words and numbers:** use plain words. A technical word that stays is explained under `terms`. A number needs its scale: from what to what, or compared with what. Something to watch gets two sentences, not five.
+6. **Maker:** the company, lab or person behind it, with its kind. For an alert, `from` names the sender.
 
 Unproven but interesting things go to the footnotes: a few sentences each.
 `learn` explains one idea from this edition well enough to use it.
@@ -53,4 +59,4 @@ Unproven but interesting things go to the footnotes: a few sentences each.
 
 `python3 -m scout form brief`, then `python3 -m scout save brief FILE known.txt`. Store it in `briefs` under its date. Then write the local copy: `start.md`.
 
-Then send it in the chat in the same order: a summary that can be read in 30 seconds, alerts, then the three parts with a heading for each domain and links, and last the upgrades that wait for a decision.
+Then send it in the chat in the same order: a summary that can be read in 30 seconds, what to do, what to decide, dangers, alerts, then the three parts with a heading for each domain and links.
