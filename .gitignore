@@ -1,0 +1,12 @@
+__pycache__/
+.pytest_cache/
+.hypothesis/
+build/
+known.txt
+scan.json
+result.json
+card.json
+settings.json
+mine.jsonl
+Helios-data/
+helios.db
