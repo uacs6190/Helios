@@ -314,3 +314,56 @@ def test_only_a_better_tool_that_is_worth_it_replaces(world):
 def test_every_good_tool_is_kept(world):
     many = [card(f"a/t{i}", area="ai-memory") if False else card(f"a/t{i}") for i in range(12)]; text = g.history(wrap(*many), "ai-memory")
     assert all(f"a/t{i}: WORTH IT" in text.split("NOT CHOSEN")[0] for i in range(12))
+
+
+HEAD = "---\nname: check-quotes\ndescription: >-\n  Searches every quote in its source.\n  Use when a text holds quotes.\nallowed-tools: Read\n---\n"
+def skill_world(tmp_path, main=HEAD + "Search the exact words in the source file.\n", place="skills/check-quotes", **more):
+    folder = make(tmp_path / "s", {f"{place}/SKILL.md": main, "LICENSE": "Permission is hereby granted, free of charge", "README.md": README, **more})
+    return folder, g.scan(folder, "acme/tool", NoNet(), path=place)
+def good_skill(**k):
+    r = good("skill"); r.update(kind="skill", tool="acme/tool/check-quotes", origin="professional", **k); return r
+
+def test_a_single_skill_is_reviewed_on_its_own(tmp_path):
+    w = skill_world(tmp_path, **{"other/bad.py": BAD}); s = w[1]["skill"]
+    assert s["name"] == "check-quotes" and s["description"].endswith("holds quotes.") and s["allowed_tools"] == "Read" and s["problems"] == [] and s["scripts"] == []
+    assert w[1]["files"] == 1 and w[1]["findings"] == [] and w[1]["facts"]["license"] == "MIT"      # the rest of the collection is not judged, but its licence counts
+    r = g.judge(good_skill(), (), w[1], w[0], DAY); c = g.make_card(r)
+    assert r["call"] == "WORTH IT" and (c["kind"], c["origin"]) == ("skill", "professional") and "kind" not in g.make_card(g.judge(good("service"), today=DAY))
+    for name in g.SKILL_CHECKS:
+        x = good_skill(); x["checks"].pop(name)
+        with pytest.raises(g.Refused, match=name): g.judge(x, (), w[1], w[0], DAY)
+    for name in g.VITAL["skill"]:
+        x = good_skill(); x["checks"][name]["state"] = "could not check"; assert g.judge(x, (), w[1], w[0], DAY)["call"] == "WATCH"
+    for change, text in ((dict(origin="famous"), "origin"), (dict(tool="acme/tool/other"), "different projects"), (dict(tool="acme/tool"), "owner/name/skill")):
+        with pytest.raises(g.Refused, match=text): g.judge(dict(good_skill(), **change), (), w[1], w[0], DAY)
+    with pytest.raises(g.Refused, match="scan.json"): g.judge(good_skill(), today=DAY)
+    whole = g.scan(w[0], "acme/tool", NoNet())
+    with pytest.raises(g.Refused, match="its own folder"): g.judge(good_skill(), (), whole, w[0], DAY)
+    with pytest.raises(g.Refused, match="its own folder"): g.judge(good(), (), w[1], w[0], DAY)
+
+def test_a_skill_is_standard_only_with_two_known_users(tmp_path):
+    w = skill_world(tmp_path); user = lambda n: {"who": n, "how": "uses it", "url": "https://team.example.com/x"}
+    for some, ok in (([], False), ([user("one")], False), ([user("one"), user("One")], False), ([user("one"), user("two")], True)):
+        r = good_skill(standing="standard", trusted=some)
+        if ok: assert g.judge(r, (), w[1], w[0], DAY)["standing"] == "standard"
+        else:
+            with pytest.raises(g.Refused, match="Installs and stars do not count"): g.judge(r, (), w[1], w[0], DAY)
+    assert g.judge(good_skill(standing="new"), (), w[1], w[0], DAY)
+
+def test_the_open_format_is_checked(tmp_path):
+    for n, (main, place, text) in enumerate(((HEAD.replace("name: check-quotes", "name: Check"), "skills/check-quotes", "name breaks"), (HEAD, "skills/other", "differs from its folder"), ("no head", "skills/check-quotes", "description is missing"), (HEAD + "x\n" * 501, "skills/check-quotes", "500 lines"))):
+        (tmp_path / str(n)).mkdir(); w = skill_world(tmp_path / str(n), main, place); assert any(text in p for p in w[1]["skill"]["problems"])
+    r = g.judge(good_skill(), (), w[1], w[0], DAY); assert r["danger"] == g.WARN and any("500 lines" in x for x in g.make_card(r)["cautions"])
+    for path, text in (("..", "not a folder"), ("nowhere", "not a folder"), ("skills", "no SKILL.md")):
+        with pytest.raises(g.Refused, match=text): g.scan(w[0], "acme/tool", NoNet(), path=path)
+
+def test_harmful_scripts_in_a_skill_are_found(tmp_path):
+    w = skill_world(tmp_path, **{"skills/check-quotes/run.py": BAD}); assert w[1]["skill"]["scripts"] == ["run.py"] and w[1]["findings"]
+    with pytest.raises(g.Refused, match="scan_answers"): g.judge(good_skill(), (), w[1], w[0], DAY)
+
+def test_a_short_card_for_a_skill():
+    r = {**g.template("card"), **CARD, "kind": "skill", "origin": "official", "tool": "acme/tool/check-quotes", "link": "https://github.com/acme/tool", "what": "Searches every quote in its source before it is used.", "decision": "WAITING", "why": "Looks useful, and an outside test is missing.", "again_because": "", "suggested": False, "quick": {}}
+    c = g.short_card(r, (), DAY); assert (c["kind"], c["origin"]) == ("skill", "official") and "skill, WAITING" in g.show(c)
+    for change in (dict(origin=""), dict(tool="acme/tool")):
+        with pytest.raises(g.Refused): g.short_card(dict(r, **change), (), DAY)
+    assert "kind" not in g.short_card(dict(r, kind="", origin="", tool="acme/tool"), (), DAY)

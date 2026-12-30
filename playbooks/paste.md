@@ -18,7 +18,7 @@ Words that are clearly no project are left out.
 
 The person waits for the answer, not for the bookkeeping. Send the known ones right after sorting. Look at the new ones, best first, and answer each as soon as its search for danger is done. Storing comes after the answer.
 
-Open the project's own page and its README. Then search for:
+Open the project's own page and its README. For a single skill, read its `SKILL.md` and the files beside it at the maker's own page, not in a directory, and fill in `kind` and `origin` on its card. Then search for:
 
 1. **Danger:** reports of malware, leaks, a changed owner, copies of a known name.
 2. **Proof:** who outside the makers tested it, and with what result.

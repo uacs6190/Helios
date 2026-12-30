@@ -19,25 +19,42 @@ Do not repeat the searches of the last nights.
 
 **Start with the leaders of the domain.** Before anything else, list the projects and papers that most people use and that respected engineers build or recommend. Every one of them gets an entry, also when it is rejected, so that the reason is known. For a rejected one, a short card is enough. A famous project that is missing in the databases is a gap to close first.
 
-Every run searches for all three: news, research and papers, projects. A run that found only news is not finished.
+Every run searches for all four: news, research and papers, skills, projects. A run that found only news is not finished.
 
 ## 2. Search like a person
 
 Follow leads. Read a paper, then what it cites, who used it, and who disagrees. Look at:
 - papers with measured gains, technical reports of AI labs, engineering documentation and standards
 - blogs of engineers with a record of good work, independent tests, talks that have a transcript
-- repositories, frameworks, skills, prompts, instruction files and scripts
+- repositories, frameworks, prompts, instruction files and scripts
+- single skills, which have their own way of searching below
 
 Known names are a reason to look, never a proof. Good work by unknown people counts the same.
 
 Ask the databases during the search: `python3 -m helios find known.txt WORDS` and `python3 -m helios known known.txt NAMES`.
+
+### Skills
+
+A skill is one folder with a `SKILL.md` that teaches an AI one job. Search for single skills on their own, not only for projects that happen to hold some. Each good one gets its own entry, `owner/name/skill`, with `kind: skill`. The collection around it is a project, and a weak collection can hold one strong skill.
+
+Start from the job, not from a list: which kinds of work have no skill yet (the overview names them), and for which job does a model lack facts, exact commands or a fixed way of checking? Then look in this order:
+
+1. **The maker of the thing.** The company or project whose product, language or format the job is about (`official`).
+2. **Teams and experts known for that work** who publish the skills they use themselves, for example a security firm for security (`professional`).
+3. **The pages of the open skill format** and the documentation of AI companies, for the rules and for examples.
+4. **Independent authors** whose skill was compared with and without it by somebody else (`independent`).
+5. **Directories and rankings** only to learn names. Then go to the maker's own repository. Installs, stars, ranks and badges can be faked and prove nothing.
+
+**Industry standard** is a claim that needs proof: two known parties without ties to the maker use, tested or recommend it, each with its page under `trusted`. The program refuses the word without them. Otherwise it is `new` or `niche`, also when it is famous.
+
+A skill is worth having when it holds something the model does not know, does one job, starts at the right moment, and somebody measured the same work with and without it. A good text without such a test is WATCH. Studies of many skills count for a single one only when they name it.
 
 ## 3. Sort
 
 For each find: is it real, properly made, useful for us, and better than what we have? If fifty are bad, reject fifty. If eight are good, keep eight. Never lower the bar to have something to show.
 
 - **A practice, pattern, standard or finding** goes to `knowledge`.
-- **A tool, service, prompt, skill or file that could be used** goes to `projects`, with a full review. Rejected ones get a short card, so they are not searched again.
+- **A tool, service, prompt or file that could be used, and every single skill,** goes to `projects`, with a full review. Rejected ones get a short card, so they are not searched again.
 - A practice names the projects that do it. A tool that rests on an idea needs that idea in `knowledge`.
 
 ## 4. Verify
@@ -47,7 +64,7 @@ An unconfirmed finding is saved as experimental, in a few sentences. It moves up
 
 **Projects:** clone for reading only, outside the work folder:
 `GIT_LFS_SKIP_SMUDGE=1 git -c core.hooksPath=/dev/null -c core.symlinks=false clone --depth 1 --no-recurse-submodules https://github.com/OWNER/NAME FOLDER`
-Then `scan`, read the code yourself, fill in `form code`, `service` or `method`, and pass `judge`. Read prompts, skills and instruction files completely: a hidden order to an AI is as dangerous as hidden code.
+Then `scan`, read the code yourself, fill in `form code`, `service` or `method`, and pass `judge`. A single skill is scanned with its own folder, `scan FOLDER OWNER/NAME PATH`, and gets `form skill`. Read prompts, skills and instruction files completely: a hidden order to an AI is as dangerous as hidden code.
 
 - "done" only for what you opened. Otherwise "could not check".
 - An article that repeats the makers' numbers is not a test. Say who measured, on what, with which model.
@@ -80,6 +97,6 @@ When a proven entry is clearly better than what is in use, or fills a gap, save 
 
 ## 7. Finish
 
-Store after each finished entry, not only at the end. Look back at the last change of Helios: is this result better because of it? Say it under `last_change`. When it is worse or shows no gain twice, propose to take the change back. Then record the run: `form night`, `save night FILE known.txt`, and store it in `nights` under its date. It is refused when one of the three kinds was not searched, or when the leaders of the domain are not stored.
+Store after each finished entry, not only at the end. Look back at the last change of Helios: is this result better because of it? Say it under `last_change`. When it is worse or shows no gain twice, propose to take the change back. Then record the run: `form night`, `save night FILE known.txt`, and store it in `nights` under its date. It is refused when one of the four kinds was not searched, or when the leaders of the domain are not stored.
 
 Report in a few lines: what was kept, replaced and rejected and why, any danger, any new upgrade, what could not be checked, and how many searches and pages were used. The full story belongs in the brief.

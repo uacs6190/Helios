@@ -1,4 +1,4 @@
-"""Helios finds, checks and keeps: tools, practices and research that make work with an AI faster, better and easier.
+"""Helios finds, checks and keeps: skills, tools, practices and research that make work with an AI faster, better and easier.
 
   kit DATABASE JOB [WORD ...]            everything found for a kind of work. JOB: app, agent, research, data, local or any
   overview DATABASE [DOMAIN]             the short start of a session, or everything about one domain
@@ -6,8 +6,8 @@
   known DATABASE NAME [NAME ...]         were these projects looked at before?
   intake FILE DATABASE FOLDER            a pasted list of projects: which ones are known, which are new
   paper DATABASE [WORD ...]              the full reading notes that fit, or the list of all papers
-  scan FOLDER owner/name                 fixed checks on a cloned project, writes scan.json
-  form KIND                              an empty form: code, service, method, card, knowledge, brief, upgrade, part, night, lesson or paper
+  scan FOLDER owner/name [PATH]          fixed checks on a cloned project, or on the one skill in PATH, writes scan.json
+  form KIND                              an empty form: code, service, method, skill, card, knowledge, brief, upgrade, part, night, lesson or paper
   judge record.json DATABASE [scan.json FOLDER]     a full review of a project, writes result.json and card.json
   label FILE DATABASE FOLDER             adds the maker to entries that have none: {"name": {"maker": {...}, "trusted": [...]}}
   retire FILE DATABASE FOLDER            replaces old entries by a lesson: writes what to store and says what to delete
@@ -61,10 +61,10 @@ def run(args):
                 print(f"Store {name}.json as projects/{name}. It now shows that the person asked for it")
         case ["paper", database, *words]:
             print(base.papers(text_of(database), words) or "No note fits.")
-        case ["form", kind] if kind in base.FORMS or kind in ("code", "service", "method", "card"):
+        case ["form", kind] if kind in base.FORMS or kind in ("code", "service", "method", "skill", "card"):
             print(json.dumps(base.FORMS.get(kind) or guard.template(kind), indent=1))
-        case ["scan", folder, repo]:
-            result = guard.scan(folder, repo)
+        case ["scan", folder, repo, *path] if len(path) < 2:
+            result = guard.scan(folder, repo, path=path[0] if path else "")
             write("scan.json", result)
             serious = [f for f in result["findings"] if f["level"] != LEAD]
             print(json.dumps({k: v for k, v in result.items() if k != "findings"}, indent=1, ensure_ascii=False))

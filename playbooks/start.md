@@ -1,13 +1,13 @@
 # Start: load what the job needs
 
-Helios is a finder. It searches, checks, compares and keeps: projects, practices, papers and news, and a record of what is in use. Its finds make work with Claude faster, better and easier. Everything after that, such as installing, testing and building, belongs to the normal conversation.
+Helios is a finder. It searches, checks, compares and keeps: skills, projects, practices, papers and news, and a record of what is in use. Its finds make work with Claude faster, better and easier. Everything after that, such as installing, testing and building, belongs to the normal conversation.
 
 ## Where things are
 
 | What | Where |
 |---|---|
 | Rules, playbooks, page | the repository, public or not. It holds nothing about the person |
-| Findings: `projects`, `knowledge`, `briefs`, `nights` | the store, a private artifact. Its address and the local folder are in the skill or in `settings.json`, never in the repository |
+| Findings: `projects` (tools and single skills), `knowledge`, `briefs`, `nights` | the store, a private artifact. Its address and the local folder are in the skill or in `settings.json`, never in the repository |
 | What is in use, decisions, limits of the own computer | only on the person's computer: `mine.jsonl` and `settings.json` in the local folder |
 
 ## Load

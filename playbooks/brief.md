@@ -14,7 +14,8 @@ The program checks that all parts are there. Inside each part, items are grouped
 4. **Alerts:** short heads-ups, no analysis.
 5. **News:** what was released or happened in the last 14 days.
 6. **Research and papers:** techniques, studies and best practices.
-7. **Projects:** repositories and tools, with their verdict.
+7. **Skills:** single skills for one job, with their origin and verdict. A collection of skills is a project.
+8. **Projects:** repositories and tools, with their verdict.
 
 After that come early signs, one thing to learn, and what changed in the databases.
 
@@ -35,7 +36,7 @@ For each item ask: what will the reader do or understand differently, and for wh
 
 - Order by value for everyday work with Claude and for long-term knowledge, not by fame. Few strong items beat many.
 - **News** is about new abilities, important releases and events. Say what is possible now that was not possible before.
-- **Research and projects** may be older when they are proven and new to us. Practical value counts, not age.
+- **Research, skills and projects** may be older when they are proven and new to us. Practical value counts, not age.
 - A part with nothing good stays empty, and `nothing` says what was searched. Never leave a part out because it was not searched.
 - **Official facts** about something many people use are the best news: new, documented, and true without conditions. Save them as knowledge of the kind `fact`.
 - **Never tell anything twice.** The program compares every item and alert with all earlier briefs, by source, by entry and by text. A known subject comes back only when there is something new, and `new` says what we did not know then.
@@ -46,7 +47,7 @@ For each item ask: what will the reader do or understand differently, and for wh
 
 The brief is stored outside the person's computer. It says nothing about what they use, own, decided or are working on.
 
-1. **What happened:** the original source, in plain words. For research: the technique, compared with what, and how large the gain is. For a project: what it does and what was found in it.
+1. **What happened:** the original source, in plain words. For research: the technique, compared with what, and how large the gain is. For a project or a skill: what it does and what was found in it.
 2. **Why it matters:** what became faster, better or easier, measured by whom, and the limits.
 3. **For us:** which kind of work it helps, and how: faster, better or easier. `action` says use, try, watch or know.
 4. **Label:** `confirmed` when someone without ties to the makers showed it. `official` for a plain fact that the maker documents: a release, an ability, a limit, a date. `company claim` for every promise of speed, savings or quality that only the maker measured.
@@ -61,4 +62,4 @@ Unproven but interesting things go to the footnotes: a few sentences each.
 
 `python3 -m helios form brief`, then `python3 -m helios save brief FILE known.txt`. Store it in `briefs` under its date. Then write the local copy: `start.md`.
 
-Then send it in the chat in the same order: a summary that can be read in 30 seconds, what to do, what to decide, dangers, alerts, then the three parts with a heading for each domain and links.
+Then send it in the chat in the same order: a summary that can be read in 30 seconds, what to do, what to decide, dangers, alerts, then the four parts with a heading for each domain and links.

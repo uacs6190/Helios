@@ -4,14 +4,14 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 home = Path(__file__).parents[1]
 CASES = [("guard.py", a, b) for a, b in [
- ('if record["made_properly"] != "yes":', 'if False:'), ('host == o or host.endswith("." + o)', 'host.endswith(o)'), ('== "official" and kind == "method":', '== "official":'), (' and result["call"] == "WORTH IT"],', '],'), ('if kind == "code" or found:', 'if kind == "code":'),
+ ('if record["made_properly"] != "yes":', 'if False:'), ('host == o or host.endswith("." + o)', 'host.endswith(o)'), ('== "official" and kind in ("method", "skill"):', '== "official":'), (' and result["call"] == "WORTH IT"],', '],'), ('if kind in ("code", "skill") or found:', 'if kind in ("code", "skill"):'),
  ('and not said(record.get("again_because"), 20)', 'and False'), ('if row.get("answer") not in VERSUS or not said(row.get("why"), 20):', 'if False:'), ('wrong += card_problems(record)', 'pass'), ('today or date.today(), card_problems(record)', 'today or date.today(), []'),
  ('if v["decision"] == "WORTH IT" and v["answer"] in', 'if False and v["answer"] in'), ('    if twin:', '    if False:'), ('if not ok or d["seal"] != seal(d):', 'if not ok:'), ('if before and before["decision"] not in SHORT:', 'if False:'), ('if record.get("decision") not in SHORT:', 'if False:'),
  ('c["area"] == record["area"] and', 'True and'), ('if row.get("state") not in STATES or not said(row.get("note"), 15):', 'if False:'), ('elif row["state"] == "done" and not sourced(row.get("source")):', 'elif False:'), ('unchecked.append(name)', 'pass'),
  ('if a.get("answer") not in ("real", "harmless") or not said(a.get("why"), 15):', 'if False:'), ('            if shown is None:', '            if False:'), ('elif not link(w.get("source")) and files.find(w.get("source", ""), w["quote"]) is None:', 'elif False:'),
  ('if hits and all(COMMENT.match(l) for l in hits):', 'if False:'), ('if code and not (checks', 'if False and not (checks'), ('if own(proof["url"], record, words(proof["who"], 80)):', 'if False:'), ('and who.strip().lower() != owner', ''), ('if plain["gain"] == "unknown":', 'if False:'),
  ('elif measured and not said(proof.get("hardware"), 4):', 'elif False:'), ('    if total < 3:', '    if False:'), ('if SAFE.search(everything):', 'if False:'), ('if digest != found["files_hash"] or found["rules"] != rules_version():', 'if False:'),
- ('if record["tool"].lower() != found["repo"].lower():', 'if False:'), ('if wanted == 0 and danger != BAD:', 'if False:'), ('call = CALLS[min(wanted, best)]', 'call = CALLS[wanted]'), ('if found and not found["packages"].startswith("ok"):', 'if False:'), ('cap(0, "it is dangerous")', 'pass'),
+ ('if record["tool"].lower() != (found["repo"]', 'if False and record["tool"].lower() != (found["repo"]'), ('if wanted == 0 and danger != BAD:', 'if False:'), ('call = CALLS[min(wanted, best)]', 'call = CALLS[wanted]'), ('if found and not found["packages"].startswith("ok"):', 'if False:'), ('cap(0, "it is dangerous")', 'pass'),
  ('cap(1, "its main', 'str("'), ('cap(1, "the plain', 'str("'), ('cap(2, "nobody independent', 'str("'), ('cap(2, "the gain', 'str("'), ('cap(2, f"it needs more', 'str(f"'), ('cap(2, "the danger', 'str("'), ('cap(2, "important checks could not be done: " +', 'str("" +'),
  ('if site in SHARED else site', 'if False else site'), ('or parse_repo(origin).lower() != repo.lower()', ''), ('path.lstat().st_mode', 'path.stat().st_mode'), ('    if "better" not in changes:', '    if False:'), ('["change"] == "worse":\n        cap', '["change"] == "xx":\n        cap'), ('if record["maturity"] == "research":', 'if False:'), ('if record["applies_to"] == "other models only" and', 'if False and')]] + [("base.py", a, b) for a, b in [
  ('d.get("seal") != g.seal(d)', 'False'), ('state = STATES[best]', 'pass'), ('and not g.own(e["url"], fake, e["who"])', ''), ('if before and not said(r.get("changed"), 15):', 'if False:'), ('if number_claim and not said(e.get("setup"), 4):', 'if False:'), ('any(host == o or host.endswith("." + o) for o in g.OFFICIAL)', 'True'),
@@ -58,6 +58,10 @@ CASES += [("base.py", a, b) for a, b in [('    if not data["part"]:\n', '    if 
 CASES += [("keep.py", a, b) for a, b in [('if where == "mine")', 'if True)'), ('.replace("<", "\\\\u003c")', '')]]
 CASES += [("__main__.py", a, b) for a, b in [('if kind in base.PRIVATE else', 'if False else')]]
 CASES += [("checks.py", a, b) for a, b in [('_own.get("vram_gb", 12)', '12')]]
+CASES += [("guard.py", a, b) for a, b in [
+ ('if (kind == "skill") != ("skill" in found):', 'if False:'), ('if kind == "skill" and record["standing"] in FIRM and', 'if False and'), ('t["who"].lower().strip() for t in record.get("trusted")', 't["who"] for t in record.get("trusted")'), ('if kind == "skill" and found["skill"]["problems"]:', 'if False:'),
+ ('if not part.is_relative_to(root) or not part.is_dir():', 'if not part.is_dir():'), ('if main is None or not main.text:', 'if False:'), ('if path and facts.get("license") == "none found":', 'if False:'), ('if record.get("origin") not in ORIGINS:', 'if False:'), ('.split("/") if p.strip()]) != 3:', '.split("/") if p.strip()]) < 0:'), ('elif place and place != name:', 'elif False:'), ('if not 1 <= len(about) <= 1024:', 'if False:'), ('> 500:', '> 5000:')]]
+CASES += [("base.py", a, b) for a, b in [('if card and (card.get("kind") == "skill") != (part == "skills"):', 'if False:'), ('and status(c, data) in ("using", "implement", "between") for c in skills)', 'for c in skills)')]]
 
 def one(case):
     name, old, new = case

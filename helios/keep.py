@@ -78,7 +78,7 @@ def local(text, file):
     table("items", ("date", "part", "topic", "headline", "what", "matters", "for_us", "action", "label", "source", "published", "stored", "new", "replaced_by", "made_by", "maker_kind"),
           [{"date": b["date"], "part": part, **i, **made(i)} for b in briefs for part in base.SECTIONS for i in b.get(part, [])])
     table("knowledge", ("title", "topic", "kind", "state", "what", "why_it_works", "how_to_use", "limits", "source", "published", "made_by", "maker_kind", "trusted_by"), [{**k, **made(k)} for k in data["knowledge"].values()])
-    table("projects", ("tool", "area", "status", "decision", "what", "why", "positives", "negatives", "cautions", "quick_look", "asked_for", "link", "looked", "made_by", "maker_kind", "trusted_by"), [{**c, **made(c), "quick_look": [f"{k}: {v}" for k, v in c.get("quick", {}).items()], "asked_for": "yes" if c.get("suggested") else "", "status": base.status(c, data)} for c in data["projects"]])
+    table("projects", ("tool", "kind", "origin", "area", "status", "decision", "what", "why", "positives", "negatives", "cautions", "quick_look", "asked_for", "link", "looked", "made_by", "maker_kind", "trusted_by"), [{**c, **made(c), "quick_look": [f"{k}: {v}" for k, v in c.get("quick", {}).items()], "asked_for": "yes" if c.get("suggested") else "", "status": base.status(c, data)} for c in data["projects"]])
     table("papers", ("title", "topic", "authors", "published", "version", "read", "gist", "question", "method", "results", "limits", "use", "terms", "supports", "missing", "link", "pdf"),
           [{**x, "results": [f"{i['found']} ({i['where']})" for i in x["results"]], "terms": [f"{i['word']}: {i['meaning']}" for i in x["terms"]]} for x in data["paper"].values()])
     table("in_use", ("part", "uses", "purpose", "weak", "projects"), data["part"].values())
@@ -119,7 +119,7 @@ def page(text, html):
 
 def readable(text):
     """All briefs as plain text, newest first."""
-    out, names = [], {"news": "NEWS", "research": "RESEARCH AND PAPERS", "projects": "PROJECTS"}
+    out, names = [], {"news": "NEWS", "research": "RESEARCH AND PAPERS", "skills": "SKILLS", "projects": "PROJECTS"}
     for b in sorted(base.read(text)["brief"].values(), key=lambda b: b["date"], reverse=True):
         out += ["=" * 70, f"{b['date']}  {b['title']}", "=" * 70, "", b["summary"], ""]
         out += ["DO THIS", *(f"- {x['what']}" + (f" Until {x['until']}." if x.get("until") else "") + f" Takes: {x['takes']}. Gain: {x['gain']}" for x in b["do"]), ""] if b.get("do") else []

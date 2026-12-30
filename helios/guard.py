@@ -106,11 +106,33 @@ METHOD_CHECKS = {
     "complaints": "Where does it fail or make results worse?",
     "licence": "May it be copied and changed?",
     "exit": "How easily can it be removed again?"}
-CHECKS = {"code": CODE_CHECKS, "service": SERVICE_CHECKS, "method": METHOD_CHECKS}
+SKILL_CHECKS = {
+    "identity": "Is this the maker's own copy of the skill, and not one from a directory or a look-alike?",
+    "owner": "Who wrote it, and is that person or team known for this kind of work?",
+    "hidden_text": "Does any file hold hidden instructions, or orders that have nothing to do with the job?",
+    "scripts": "What do its scripts and commands run, fetch or send? Say so when there are none",
+    "reach": "Which tools, files, passwords and accounts does it use or ask for, also under allowed-tools?",
+    "trigger": "Does the description say when to use it, so that it starts for the right job and stays quiet otherwise?",
+    "content": "What does it hold that the model does not know already? Facts, exact commands and examples, or only general advice?",
+    "token_cost": "How long is the description that is always loaded, the main file, and the files that are loaded when needed?",
+    "works_now": "Does it still fit today's models and the current versions of the tools it names?",
+    "conflicts": "Does it repeat or contradict a built-in ability, the official guidance or a skill we already know?",
+    "independent_proof": "Who without ties to the author compared the work with and without it?",
+    "used_by": "Which known teams or professionals really use it? Installs and stars are no answer",
+    "complaints": "Where does it fail, start at the wrong time or make results worse?",
+    "licence": "May it be copied and changed?",
+    "upkeep": "When was it last changed, and does its maker keep it up to date?",
+    "exit": "What stays behind when its folder is deleted?"}
+ORIGINS = {                                          # where a skill comes from. This is no proof that it works
+    "official": "made by the company or project whose product or format it is about", "professional": "published by a team or expert for the work they are known for",
+    "independent": "by anyone else"}
+CHECKS = {"code": CODE_CHECKS, "service": SERVICE_CHECKS, "method": METHOD_CHECKS, "skill": SKILL_CHECKS}
 VITAL = {"code": ("identity", "install", "downloads", "hidden", "reach", "data_leaving", "agent_risk", "known_bad", "independent_proof", "craft"),
          "service": ("identity", "data_use", "limits", "terms", "independent_proof"),
-         "method": ("identity", "hidden_text", "works_now", "independent_proof")}
-DANGER_CHECKS = {"code": VITAL["code"][:-2], "service": ("identity", "data_use", "terms"), "method": ("identity", "hidden_text")}
+         "method": ("identity", "hidden_text", "works_now", "independent_proof"),
+         "skill": ("identity", "hidden_text", "scripts", "reach", "trigger", "content", "works_now", "independent_proof")}
+DANGER_CHECKS = {"code": VITAL["code"][:-2], "service": ("identity", "data_use", "terms"), "method": ("identity", "hidden_text"),
+                 "skill": ("identity", "hidden_text", "scripts", "reach")}
 # The maker of a model may explain how it works. That is official guidance, but no proof of a measured gain.
 OFFICIAL = ("anthropic.com", "claude.com", "openai.com", "ai.google.dev", "learn.microsoft.com", "modelcontextprotocol.io", "nist.gov", "owasp.org")
 SAFE = re.compile(r"\b(is|are|looks?|seems?|completely|perfectly|totally|100%)\s+safe\b|\bsafe\s+to\s+(use|install|run)\b", re.I)
@@ -183,13 +205,51 @@ def git(folder, *words):
     return done.stdout.strip() if done.returncode == 0 else ""
 
 
-def scan(folder, repo, net=None, limits=None):
+def inside(folder, path):
+    """The folder of one skill in a clone. It must not lead out of the clone."""
+    root = Path(folder).resolve()
+    part = (root / path).resolve()
+    if not part.is_relative_to(root) or not part.is_dir():
+        raise Refused(f"{path!r} is not a folder in this project")
+    return part
+
+
+def skill_facts(folder, path, files):
+    """What the open format for skills asks for, and how much text the skill loads."""
+    main = files.get("SKILL.md")
+    if main is None or not main.text:
+        raise Refused("this folder has no SKILL.md. Give the folder of one single skill")
+    head = re.match(r"\ufeff?---\s*\n(.*?)\n---\s*(?:\n|$)(.*)", main.text.replace("\r\n", "\n"), re.S)
+    top, body = (head[1], head[2]) if head else ("", main.text)
+
+    def field(name):
+        found = re.search(rf"^{name}:[ \t]*(.*(?:\n[ \t]+.*)*)", top, re.M)
+        return re.sub(r"^[>|][+-]?\s+", "", squash(found[1])).strip("\"' ") if found else ""
+    name, about, wrong = field("name"), field("description"), []
+    place = path.strip("/").split("/")[-1] if path.strip("/.") else ""
+    if not re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", name) or len(name) > 64:
+        wrong.append("its name breaks the open format")
+    elif place and place != name:
+        wrong.append("its name differs from its folder, which breaks the open format")
+    if not 1 <= len(about) <= 1024:
+        wrong.append("its description is missing or longer than 1024 characters")
+    if len(body.split("\n")) > 500:
+        wrong.append("its main file is longer than 500 lines, and all of it is loaded each time")
+    texts = [f for f in files.values() if f.text]
+    return {"name": name or place or Path(folder).name, "path": path, "description": about[:1024], "allowed_tools": field("allowed-tools"), "problems": wrong,
+            "always_loaded": len(name) + len(about), "main_file": len(main.text), "other_text": sum(len(f.text) for f in texts) - len(main.text),
+            "scripts": sorted(f.path for f in texts if checks.SCRIPT.search(f.path))}
+
+
+def scan(folder, repo, net=None, limits=None, path=""):
+    """Reads a project, or with path one single skill in it."""
     limits = limits or Limits()
     repo = parse_repo(repo)
     commit, origin = git(folder, "rev-parse", "HEAD"), git(folder, "remote", "get-url", "origin")
     if not re.fullmatch(r"[0-9a-f]{40}", commit) or parse_repo(origin).lower() != repo.lower():
         raise Refused(f"the folder is not a clone of {repo}")
-    reader, digest = read_folder(folder, limits)
+    reader, digest = read_folder(inside(folder, path) if path else folder, limits)
+    skill = skill_facts(folder, path, reader.files) if path else None
     subject = Subject(repo.split("/")[1], repo)
     subject.artifacts.append(Artifact("repo", repo, commit, f"https://github.com/{repo}", digest, reader.files, reader.problems, reader.unread))
     subject.sources["repository"] = "ok"
@@ -205,13 +265,18 @@ def scan(folder, repo, net=None, limits=None):
                      "quote": f.quote[:300], "near": near[:1200], "near_from_line": first})
     exact = set().union(*(dependencies(a)[0] for a in subject.artifacts))
     facts = checks.facts(subject)
+    if path and facts.get("license") == "none found":            # the licence of a collection lies beside its skills
+        above, _ = read_folder(folder, limits)
+        subject.artifacts[0].files = {p: f for p, f in above.files.items() if "/" not in p}
+        facts.update({k: v for k, v in checks.facts(subject).items() if k.startswith("license")})
+        subject.artifacts[0].files = reader.files
     return {"repo": repo, "commit": commit, "files_hash": digest, "files": len(reader.files), "findings": rows, "facts": facts,
             "unread": [p for a in subject.artifacts for p in a.unread], "packages": subject.sources["packages"],
             "installs": [{"kind": a.kind, "name": a.name, "version": a.version, "sha256": a.sha256} for a in subject.artifacts[1:]],
             "runs_on_install": sorted({f"{a.kind}:{i.path}" for a in subject.artifacts for i in checks.install_files(a)}),
             "workflows": sorted(p for p in reader.files if p.startswith(".github/workflows/")),
             "programs": sorted(p for p in reader.files if checks.BINARY.search(p))[:40],
-            "dependencies": len(exact), "rules": rules_version()}
+            "dependencies": len(exact), "rules": rules_version(), **({"skill": skill} if skill else {})}
 
 
 # ------------------------------------------------------------------------ the record
@@ -225,7 +290,7 @@ CARD.update(MADE_BY)
 
 def template(kind):
     if kind == "card":
-        return {"tool": "owner/name or product name", "link": "https://...", "area": "one of: " + ", ".join(AREAS), "what": "two or three sentences",
+        return {"kind": "skill for one single skill, otherwise empty", "origin": "only for a skill: " + ", ".join(ORIGINS), "tool": "owner/name or product name, for a skill owner/name/skill", "link": "https://...", "area": "one of: " + ", ".join(AREAS), "what": "two or three sentences",
                 **CARD, "decision": "PASSED or WAITING", "why": "why it was not chosen, or why it is worth a review later", "version": "if known",
                 "again_because": "only for a project that is stored already: what changed", "suggested": "true when the person asked for it, otherwise false", "quick": dict(QUICK)}
     table = CHECKS[kind]
@@ -240,7 +305,7 @@ def template(kind):
                    for k, q in table.items()},
         "claims": [{"claim": "the project's exact words", "where": "README.md, or an https link for a service",
                     "result": "confirmed, contradicted or not found",
-                    "proof": {"kind": "code, independent" + (" or official" if kind == "method" else ""), "file": "for code", "quote": "exact words", "url": "for independent",
+                    "proof": {"kind": "code, independent" + (" or official" if kind in ("method", "skill") else ""), "file": "for code", "quote": "exact words", "url": "for independent",
                               "who": "who tested it", "hardware": "what it was tested on"}}],
         "warnings": [{"level": "danger or caution", "title": "", "why": "", "source": "file or https link", "quote": "exact words"}],
         "plain_alternative": {"name": "the simplest well-known way", "comparison": "", "gain": "large, small, none or unknown"},
@@ -250,6 +315,8 @@ def template(kind):
         "call": "WORTH IT, WATCH, SKIP or AVOID", "reason": "", "sure": "high, medium or low", "would_change": "what would change the call"}
     if kind != "service":
         record["scan_answers"] = {"S1": {"answer": "real or harmless", "why": "", "file": "", "quote": "code that shows it, not a comment"}}
+    if kind == "skill":
+        record.update(tool="owner/name/skill, as the scan names it", origin=" or ".join(f"{k} ({v})" for k, v in ORIGINS.items()))
     if kind != "code":
         record["nothing_is_installed"] = True
     return record
@@ -353,7 +420,7 @@ def _judge(record, known, found, folder, today):
     today, wrong = today or date.today(), []
     kind = record.get("kind")
     if kind not in VITAL:
-        raise Refused("kind must be code, service or method")
+        raise Refused("kind must be code, service, method or skill")
     for key in ("tool", "link", "area", "what", "catch", "reason", "would_change", "against", "against_search"):
         if not said(record.get(key), {"against": 60, "reason": 20, "what": 20}.get(key, 3)):
             wrong.append(f"{key}: missing or too short")
@@ -377,17 +444,22 @@ def _judge(record, known, found, folder, today):
         raise Refused("\n".join(wrong))
 
     files = Folder({})
-    if kind == "code" or found:
+    if kind in ("code", "skill") or found:
         if not found or not folder:
-            raise Refused("a code project needs scan.json and the folder")
-        reader, digest = read_folder(folder, Limits())
+            raise Refused("a code project or a skill needs scan.json and the folder")
+        if (kind == "skill") != ("skill" in found):
+            raise Refused("a skill is scanned with its own folder: scan FOLDER OWNER/NAME PATH. Everything else is scanned without a path")
+        reader, digest = read_folder(inside(folder, found["skill"]["path"]) if kind == "skill" else folder, Limits())
         if digest != found["files_hash"] or found["rules"] != rules_version():
             raise Refused("the folder or the rules changed after the scan. Scan again")
-        if record["tool"].lower() != found["repo"].lower():
+        if record["tool"].lower() != (found["repo"] + ("/" + found["skill"]["name"] if kind == "skill" else "")).lower():
             raise Refused("the record and the scan are about different projects")
         files = Folder(reader.files)
     if kind != "code" and record.get("nothing_is_installed") is not True:
         wrong.append("nothing_is_installed: if a program must be installed, judge that program as code")
+
+    if kind == "skill" and record["standing"] in FIRM and len({t["who"].lower().strip() for t in record.get("trusted") or []}) < 2:
+        wrong.append("standing: a skill is standard or established only when two known parties without ties to its maker use, tested or recommend it, each named under trusted with its page. Installs and stars do not count")
 
     # 0. What do we already have?
     before = same(record["tool"], known, record.get("also_known_as"))
@@ -441,6 +513,10 @@ def _judge(record, known, found, folder, today):
             level = max(level, 2 if f["level"] == DANGER else 1)
             reasons.append(f"{f['title']} ({f['where']}:{f['line']})")
 
+    if kind == "skill" and found["skill"]["problems"]:
+        level = max(level, 1)
+        reasons += found["skill"]["problems"]
+
     # 3. Warnings by the reviewer need a real source.
     warnings = [w for w in record.get("warnings") or [] if isinstance(w, dict)]
     for number, w in enumerate(warnings, 1):
@@ -481,7 +557,7 @@ def _judge(record, known, found, folder, today):
                     continue
                 else:
                     testers.add((link(proof["url"]).hostname.lower().removeprefix("www."), words(proof["who"], 80).lower()))
-            elif proof.get("kind") == "official" and kind == "method":
+            elif proof.get("kind") == "official" and kind in ("method", "skill"):
                 page = link(proof.get("url"))
                 host = page.hostname.lower() if page else ""
                 if not any(host == o or host.endswith("." + o) for o in OFFICIAL) or not said(proof.get("quote"), 12):
@@ -492,7 +568,7 @@ def _judge(record, known, found, folder, today):
                 else:
                     official = True
             else:
-                wrong.append(f"claims.{number}: proof.kind must be code or independent (or official for a method)")
+                wrong.append(f"claims.{number}: proof.kind must be code or independent (or official for a method or a skill)")
                 continue
         elif result != "not found":
             wrong.append(f"claims.{number}: result must be confirmed, contradicted or not found")
@@ -561,7 +637,7 @@ def _judge(record, known, found, folder, today):
         cap(2, "too little of what it claims is confirmed")
     if proof == "weak":
         cap(2, "nobody independent was found who tested it")
-    if plain["gain"] == "small" and kind != "method":          # a method costs nothing and is removed in a minute
+    if plain["gain"] == "small" and kind not in ("method", "skill"):          # a method costs nothing and is removed in a minute
         cap(2, "the gain over the plain alternative is small")
     if plain["gain"] == "unknown":
         cap(2, "nobody has shown how much better it is than the plain alternative")
@@ -660,12 +736,17 @@ def label(entry, record):
 
 def card_part(record):
     also = record.get("also_known_as")
-    return {"job": words(record["job"], 80), "positives": lines(record["positives"]), "negatives": lines(record["negatives"]),
+    return {**({"kind": "skill", "origin": record["origin"]} if record.get("kind") == "skill" else {}), "job": words(record["job"], 80), "positives": lines(record["positives"]), "negatives": lines(record["negatives"]),
             "also_known_as": [words(a, 120) for a in also if said(a, 2)][:8] if isinstance(also, list) else [], **maker_part(record)}
 
 
 def card_problems(record):
     wrong = maker_problems(record)
+    if record.get("kind") == "skill":
+        if record.get("origin") not in ORIGINS:
+            wrong.append("origin: must be one of " + ", ".join(ORIGINS))
+        if len([p for p in str(record.get("tool")).split("/") if p.strip()]) != 3:
+            wrong.append("tool: a skill is stored as owner/name/skill. A whole collection is a project")
     if record.get("area") not in AREAS:
         wrong.append("area: must be one of " + ", ".join(AREAS))
     if not said(record.get("job"), 5):
@@ -681,7 +762,7 @@ def card_problems(record):
 def make_card(result):
     """The short memory of a full review."""
     return sealed({"tool": result["tool"], "link": result["link"], "area": result["area"], "what": result["what"],
-                   **{k: result[k] for k in ("job", "positives", "negatives", "also_known_as", "maker", "trusted")}, "decision": result["call"], "why": result["reason"],
+                   **{k: result[k] for k in ("kind", "origin") if result["kind"] == "skill"}, **{k: result[k] for k in ("job", "positives", "negatives", "also_known_as", "maker", "trusted")}, "decision": result["call"], "why": result["reason"],
                    "danger": result["danger"], "proof": result["proof"], "standing": result["standing"], "made_properly": result["made_properly"],
                    "effect": result["effect"], "applies_to": result["applies_to"], "maturity": result["maturity"], "version": result["version"], "files_hash": result["files_hash"],
                    "better_than": [v["tool"] for v in result["against_known"] if v["answer"] == "better" and result["call"] == "WORTH IT"],
@@ -780,14 +861,18 @@ def show(c, beaten=()):
     winner = f"  [beaten by {beaten[plain_name(c['tool'])]}]" if plain_name(c["tool"]) in beaten else ""
     old = "" if c.get("depth") != "full review" or c.get("rules") == verdict_rules() else "  [judged under older rules]"
     state = "".join(f", {k}: {c[f]}" for k, f in (("standing", "standing"), ("made properly", "made_properly"), ("proof", "proof")) if c.get(f))
-    return "\n".join([f"{c['tool']}: {c['decision']}, {c.get('depth', '')} on {c['looked']}{winner}{old}", *([f"   made by: {c['maker']['name']} ({c['maker']['kind']})"] if c.get("maker") else []), f"   job: {c['job']}{state}", *([f"   effect: {effect_line(c)}. For {c['applies_to']}"] if c.get("effect") else []), f"   {c['what']}",
+    return "\n".join([f"{c['tool']}: {mark(c)}{c['decision']}, {c.get('depth', '')} on {c['looked']}{winner}{old}", *([f"   made by: {c['maker']['name']} ({c['maker']['kind']})"] if c.get("maker") else []), f"   job: {c['job']}{state}", *([f"   effect: {effect_line(c)}. For {c['applies_to']}"] if c.get("effect") else []), f"   {c['what']}",
                       f"   why: {c['why']}", *(f"   + {p}" for p in c["positives"]), *(f"   - {n}" for n in c["negatives"]), *(f"   ! {x}" for x in c.get("cautions", [])), *(f"   {k}: {v}" for k, v in c.get("quick", {}).items())])
+
+
+def mark(c):
+    return "skill, " if c.get("kind") == "skill" else ""
 
 
 def brief_line(c, size=110):
     """One line for the overview. The command find shows the whole card."""
     text = c["what"] if len(c["what"]) <= size else c["what"][:size].rsplit(" ", 1)[0] + " ..."
-    return f"{c['tool']}: {c['decision']}{', asked for by the person' if c.get('suggested') else ''}. {text}"
+    return f"{c['tool']}: {mark(c)}{c['decision']}{', asked for by the person' if c.get('suggested') else ''}. {text}"
 
 
 def history(text, area=None):
@@ -834,7 +919,8 @@ def were_known(text, names):
             continue
         tail = plain_name(name).split("/")[-1]
         twins = [c["tool"] for c in cards if plain_name(c["tool"]).split("/")[-1] == tail]
-        out.append(f"NEW    {name}" + (f"  (same name as {', '.join(twins)}: is one of them a copy?)" if twins else ""))
+        home = same("/".join(plain_name(name).split("/")[:2]), cards) if plain_name(name).count("/") == 2 else None
+        out.append(f"NEW    {name}" + (f"  (its collection {home['tool']} is known: {home['decision']}. {home['why']})" if home else "") + (f"  (same name as {', '.join(twins)}: is one of them a copy?)" if twins else ""))
     return "\n".join(out)
 
 

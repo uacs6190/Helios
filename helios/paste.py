@@ -31,7 +31,12 @@ def split(text):
             if host.lower() in CODE and len(bits) >= 2:
                 bits = bits[1:] if bits[0] in ("datasets", "spaces") and len(bits) > 2 else bits
                 name = "/".join(bits[:2]).removesuffix(".git")
+                deep = bits[4:-1] if bits[-1].lower() == "skill.md" else bits[4:]
+                if bits[2:3] in (["tree"], ["blob"]) and deep and ("skills" in bits[4:] or bits[-1].lower() == "skill.md"):
+                    name += "/" + deep[-1]                           # one single skill in a collection
                 add(name if host.lower() == "github.com" else f"https://{host.lower()}/{name}", "project")
+            elif host.lower() == "skills.sh" and len(bits) == 3:
+                add("/".join(bits), "project")                       # the directory names the source, and the source is what counts
             elif any(host.lower() == t or host.lower().endswith("." + t) for t in PAPERS):
                 add(re.sub(r"(arxiv\.org)/(?:pdf|html)/([\w.-]+?)(?:v\d+)?(?:\.pdf)?$", r"\1/abs/\2", url, flags=re.I), "paper")
             elif any(host.lower() == t or host.lower().endswith("." + t) for t in TALKS):

@@ -12,7 +12,7 @@ KINDS = ("practice", "pattern", "standard", "finding", "fact")      # a fact is 
 UPGRADES = ("recommended", "approved", "done", "dropped")
 LABELS = ("confirmed", "official", "company claim")                 # shown by outsiders, documented fact of the maker, promise of the maker
 ALIKE = 0.6                                                      # share of common words from which two texts tell the same story
-SECTIONS = {"news": ("projects", "knowledge"), "research": ("knowledge",), "projects": ("projects",)}      # parts of a brief in reading order, and where each is stored
+SECTIONS = {"news": ("projects", "knowledge"), "research": ("knowledge",), "skills": ("projects",), "projects": ("projects",)}      # parts of a brief in reading order, and where each is stored
 EFFECTS = ("better", "same", "worse", "cannot tell")
 ACTIONS = ("use", "try", "watch", "know")
 READ = ("whole paper", "main text")                              # an abstract alone is not a read paper
@@ -278,7 +278,9 @@ def brief(r, data, today):
             stored = i.get("stored")
             if not isinstance(stored, list) or not stored or missing(stored, data, *where):
                 wrong.append(f"{name}: store it in the {' or '.join(where)} database first, and name it exactly under stored")
-            card = part == "projects" and isinstance(stored, list) and stored and g.same(stored[0], data["projects"])
+            card = part in ("skills", "projects") and isinstance(stored, list) and stored and g.same(stored[0], data["projects"])
+            if card and (card.get("kind") == "skill") != (part == "skills"):
+                wrong.append(f"{name}: {card['tool']} belongs under {'skills' if part == 'projects' else 'projects'}. Under skills stand single skills, whole collections are projects")
             parts[part].append({**{k: words(i.get(k), 900) for k in ("headline", "topic", "what", "matters", "for_us", "action", "label", "source", "published", "new")}, "stored": stored, **g.maker_part(i),
                                 **({"verdict": card["decision"]} if card else {})})
         parts[part].sort(key=lambda i: list(g.AREAS).index(i["topic"]) if i["topic"] in g.AREAS else 99)
@@ -345,7 +347,8 @@ def kit(text, job, wanted=()):
     for k in good:
         out += [f"{k['title']} ({k['state']}). {k['what']}", *(f"   - {x}" for x in k["how_to_use"]), *(f"   but: {x}" for x in k["limits"][:2])]
     out += [] if good else ["nothing yet"]
-    out += ["", "TOOLS", *([f"{c['tool']}: {status(c, data)}, {c['decision']}. {c['what'][:200]}" for c in cards if status(c, data) in ("using", "implement")] or ["none is in use or ready for this"])]
+    for title, some in (("SKILLS", [c for c in cards if c.get("kind") == "skill"]), ("TOOLS", [c for c in cards if c.get("kind") != "skill"])):
+        out += ["", title, *([f"{c['tool']}: {status(c, data)}, {c['decision']}. {c['what'][:200]}" for c in some if status(c, data) in ("using", "implement")] or ["none is in use or ready for this"])]
     look = [c["tool"] for c in cards if status(c, data) == "between"]
     out += ["", "NOT DECIDED YET, needs a full review before use: " + ", ".join(look)] if look else []
     out += ["", "LEAVE THESE ALONE, already checked", *(f"{c['tool']}: {c['why'][:160]}" for c in cards if status(c, data) == "scrapped")]
@@ -366,7 +369,7 @@ def night(r, data, today):
         wrong.append("night and area: the date as YYYY-MM-DD and the domains")
     for part in SECTIONS:
         if not lines(searches.get(part), 5):
-            wrong.append(f"searches.{part}: nothing was searched. A run covers news, research and projects")
+            wrong.append(f"searches.{part}: nothing was searched. A run covers news, research, skills and projects")
     leading = lines(r.get("leading"), 2, 40)
     if len(leading) < 3:
         wrong.append("leading: at least three leading projects or papers of these domains")
@@ -545,6 +548,9 @@ def overview(text, today=None):
         out.append(f"{job}: {what}. Proven practice in {len(areas) - len(bare)} of {len(areas)} domains" + (f", missing: {', '.join(bare)}" if bare else ""))
     need = sorted({t for _, a in g.JOBS.values() for t in gaps(data, a)}, key=lambda t: -sum(t in a for _, a in g.JOBS.values()))
     out += ["Search these gaps first, they matter for the most kinds of work: " + (", ".join(need[:6]) or "none"), ""]
+    skills = [c for c in data["projects"] if c.get("kind") == "skill"]
+    bare = [job for job, (_, areas) in g.JOBS.items() if not any(c["area"] in areas and status(c, data) in ("using", "implement", "between") for c in skills)]
+    out += [f"SKILLS: {len(skills)} single skills are known, {sum(c['decision'] == 'WORTH IT' for c in skills)} of them worth it. No good or promising one yet for: {', '.join(bare) or 'none'}", ""]
     unchecked = [c["tool"] for c in data["projects"] if status(c, data) == "using" and c["decision"] != "WORTH IT"]
     out += ["IN USE WITHOUT A GOOD FULL REVIEW, review these before any new find: " + ", ".join(unchecked), ""] if unchecked else []
     out += ["OPEN DEADLINES", *(f"{d}: {t} {s}" for d, t, s in last), ""] if last else []

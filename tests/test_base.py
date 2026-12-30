@@ -29,7 +29,7 @@ def told(**k): return item(**dict({"source": "https://github.com/x/y", "stored":
 NEW = "A second group has published a much larger test."
 DO = {"what": "Search every quote with the small program.", "takes": "ten minutes", "gain": "No invented quote gets through.", "until": "", "rests_on": ["Check quotes with code"]}
 CHANGE = {"effect": "better", "seen": "the run found two things that the last one missed"}
-def news(**k): return dict({"date": "2001-01-20", "title": "Quotes and tools", "summary": "One useful finding this week, and nothing else that changes our work.", "news": [item()], "research": [], "projects": [], "nothing": {"research": WHY, "projects": WHY}, "alerts": [], "footnotes": [], "learn": "", "changes": [], "do": [DO], "dangers": [], "terms": []}, **k)
+def news(**k): return dict({"date": "2001-01-20", "title": "Quotes and tools", "summary": "One useful finding this week, and nothing else that changes our work.", "news": [item()], "research": [], "projects": [], "nothing": {"research": WHY, "skills": WHY, "projects": WHY}, "alerts": [], "footnotes": [], "learn": "", "changes": [], "do": [DO], "dangers": [], "terms": []}, **k)
 def up(**k):
     return dict({"title": "Check quotes in reviews", "based_on": ["Check quotes with code"], "part": "Main assistant", "now": "quotes are trusted", "after": "quotes are searched", "why": "it removes invented quotes",
                  "steps": ["add the search step"], "effort": "hours", "risk": "small", "undo": "remove the step", "measure": "count invented quotes", "effect": EFFECT(quality="better"), "applies_to": "any model", "state": "recommended", "reason": ""}, **k)
@@ -104,8 +104,8 @@ def test_alerts_are_short_and_still_valid():
     for change, text in ((dict(until="2001-01-19"), "not over yet"), (dict(until="soon"), "real date"), (dict(kind="deadline", until=""), "last day"), (dict(text="x" * 301), "one or two sentences"), (dict(kind="news"), "from the list"), (dict(source=""), "https"), (dict({"from": ""}), "from must name")):
         no(lambda: b.brief(news(alerts=[dict(a, **change)]), d, DAY), text)
 
-def test_a_run_covers_all_three_kinds_and_the_leaders():
-    data = full(); d = db(*data); r = {"night": "2001-01-20", "area": "reliability", "leading": ["x/y", "w/z", "Check quotes with code"], "searches": {"news": ["news of the week"], "research": ["papers on quotes"], "projects": ["most used tools"]}, "last_change": CHANGE}
+def test_a_run_covers_every_kind_and_the_leaders():
+    data = full(); d = db(*data); r = {"night": "2001-01-20", "area": "reliability", "leading": ["x/y", "w/z", "Check quotes with code"], "searches": {"news": ["news of the week"], "research": ["papers on quotes"], "skills": ["skills by their makers"], "projects": ["most used tools"]}, "last_change": CHANGE}
     done = b.night(r, d, DAY); assert "projects: most used tools" in b.overview(wrap(*data, done))
     for part in b.SECTIONS: no(lambda: b.night(dict(r, searches=dict(r["searches"], **{part: []})), d, DAY), f"searches.{part}")
     no(lambda: b.night(dict(r, leading=["x/y"]), d, DAY), "at least three"); no(lambda: b.night(dict(r, leading=["x/y", "w/z", "famous/one"]), d, DAY), "in no database"); no(lambda: b.night(dict(r, night="x"), d, DAY), "night and area")
@@ -268,7 +268,7 @@ def test_the_brief_opens_with_what_to_do_to_decide_and_to_avoid():
     assert b.brief(news(do=[dict(DO, rests_on=["https://a.example.com/offer"])], alerts=[a]), d, DAY)["do"][0]["until"] == "2001-01-31" and b.brief(news(do=[dict(DO, until="2001-01-25")]), d, DAY)["do"][0]["until"] == "2001-01-25" and b.brief(news(do=[dict(DO, rests_on=["x/y"])]), d, DAY)
     for bad in (["w/z"], ["Early idea"], [], ["https://a.example.com/offer"]): no(lambda: b.brief(news(do=[dict(DO, rests_on=bad)]), d, DAY), "rests_on")
     no(lambda: b.brief(news(do=[]), d, DAY), "do: name what"); no(lambda: b.brief(news(do=[DO] * 4), d, DAY), "three things"); no(lambda: b.brief(news(do=[dict(DO, takes="")]), d, DAY), "takes"); no(lambda: b.brief(news(do=[dict(DO, until="soon")]), d, DAY), "until must be")
-    assert b.brief(news(do=[], nothing={"research": WHY, "projects": WHY, "do": WHY}), d, DAY)["nothing"]["do"] == WHY
+    assert b.brief(news(do=[], nothing={"research": WHY, "skills": WHY, "projects": WHY, "do": WHY}), d, DAY)["nothing"]["do"] == WHY
     x = {"headline": "A false copy of a tool", "text": "A copy of a known tool steals passwords when it starts.", "do": "Take the tool from its own page only.", "source": "https://s.example.com/1", "published": "2001-01-12", "from": "a security team", "stored": ["x/y"], "new": ""}
     n = b.brief(news(dangers=[x]), d, DAY); text = wrap(k, p, c, w, u, n); assert n["dangers"] == [x] and "A false copy of a tool" in b.overview(text) and "A false copy" in b.find(text, ["false"])
     shown = keep.readable(text); assert shown.index("DO THIS") < shown.index("DANGER") < shown.index("NEWS") and "steals passwords" in shown
@@ -283,7 +283,7 @@ def test_the_brief_explains_its_words():
     n = b.brief(news(news=[hard], terms=terms), d, DAY); assert n["terms"] == terms and "WORDS EXPLAINED" in keep.readable(wrap(*full(), n)); no(lambda: b.brief(news(news=[hard], terms=[dict(terms[0], meaning="")]), d, DAY), "explain 'mcp'")
 
 def test_the_start_is_short_and_says_when_something_is_missing():
-    k, p, c, w = full(); n = b.brief(news(), db(k, p, c, w), DAY); r = b.night({"night": "2001-01-20", "area": "reliability", "leading": ["x/y", "w/z", "Check quotes with code"], "searches": {"news": ["news of the week"], "research": ["papers on quotes"], "projects": ["most used tools"]}, "last_change": CHANGE}, db(k, p, c, w), DAY)
+    k, p, c, w = full(); n = b.brief(news(), db(k, p, c, w), DAY); r = b.night({"night": "2001-01-20", "area": "reliability", "leading": ["x/y", "w/z", "Check quotes with code"], "searches": {"news": ["news of the week"], "research": ["papers on quotes"], "skills": ["skills by their makers"], "projects": ["most used tools"]}, "last_change": CHANGE}, db(k, p, c, w), DAY)
     view = b.overview(wrap(k, p, c, w, n, r)); assert "INCOMPLETE" not in view and "limit:" not in view and "+ works" not in view and "limit:" in b.domain(wrap(k, p, c, w), "reliability") and "+ works" in b.domain(wrap(k, p, c, w), "ai-memory") and "x/y" not in b.domain(wrap(k, p, c, w), "reliability")
     for missing_ in ((p, c, n, r), (k, p, n, r), (k, p, c, r), (k, p, c, n)): assert b.overview(wrap(*missing_)).startswith("INCOMPLETE")
     assert "1 yes, 2 no\nnothing" in view
@@ -357,3 +357,30 @@ def test_the_limits_of_the_computer_come_from_a_private_file(tmp_path):
     import subprocess
     run = lambda: subprocess.run([sys.executable, "-c", "from helios import checks as c; print(c.HOME_VRAM, c.HOME_RAM)"], cwd=tmp_path, env={**__import__("os").environ, "PYTHONPATH": str(Path(__file__).parents[1])}, capture_output=True, text=True, check=True).stdout.split()
     assert run() == ["12", "32"]; (tmp_path / "settings.json").write_text('{"vram_gb": 6, "ram_gb": 16}'); assert run() == ["6", "16"]; (tmp_path / "settings.json").write_text("nonsense"); assert run() == ["12", "32"]
+
+def one_skill(name="x/kit/check-quotes", decision="WORTH IT", **k): return card(name, decision, kind="skill", origin="professional", **k)
+def test_skills_are_kept_apart_from_projects():
+    d = db(*full(), one_skill(), card("x/other")); two = dict(headline="A skill that searches quotes", what="Written steps let an assistant look up each sentence before it repeats one.", source="https://github.com/x/kit/tree/main/skills/check-quotes", stored=["x/kit/check-quotes"])
+    n = b.brief(news(skills=[item(**two)]), d, DAY); assert n["skills"][0]["verdict"] == "WORTH IT" and "SKILLS" in keep.readable(wrap(*full(), n))
+    no(lambda: b.brief(news(projects=[item(**two)]), d, DAY), "belongs under skills"); no(lambda: b.brief(news(skills=[told()]), d, DAY), "belongs under projects")
+    no(lambda: b.brief(news(skills=[item(**dict(two, stored=["Check quotes with code"]))]), d, DAY), "store it in the projects database")
+def test_the_start_and_the_kit_name_skills():
+    k, p, c, w = full(); view = b.overview(wrap(k, p, c, w)); assert "SKILLS: 0 single skills" in view and "yet for: app, agent, research, data, local, any" in view
+    view = b.overview(wrap(k, p, c, w, one_skill())); assert "SKILLS: 1 single skills are known, 1 of them worth it" in view and "yet for: app, data, local, any" in view and "check-quotes: skill, WORTH IT" in view
+    assert "yet for: app, agent, research" in b.overview(wrap(k, p, c, w, one_skill(decision="PASSED")))
+    kit = b.kit(wrap(k, p, c, w, one_skill()), "agent"); assert "check-quotes" in kit.split("SKILLS")[1].split("TOOLS")[0] and "check-quotes" not in kit.split("TOOLS")[1].split("NOT DECIDED")[0]
+def test_links_to_single_skills_are_understood():
+    from helios import paste
+    for address in ("https://github.com/x/kit/tree/main/skills/check-quotes", "https://github.com/x/kit/blob/main/skills/check-quotes/SKILL.md", "https://skills.sh/x/kit/check-quotes"):
+        assert paste.split(address) == [("x/kit/check-quotes", "project")]
+        assert paste.intake(address, wrap(one_skill()))[0][0] == "KNOWN, 1"
+    assert paste.split("https://github.com/x/kit/tree/main/docs/guide") == [("x/kit", "project")]
+    assert "its collection x/kit is known: PASSED" in g.were_known(wrap(card("x/kit", "PASSED")), ["x/kit/new-one"])
+def test_the_local_file_marks_skills(tmp_path):
+    import sqlite3
+    keep.local(wrap(*full(), one_skill()), tmp_path / "h.db"); assert sqlite3.connect(tmp_path / "h.db").execute("select tool, origin from projects where kind = 'skill'").fetchall() == [("x/kit/check-quotes", "professional")]
+def test_the_page_shows_every_part_of_a_brief():
+    page = Path(__file__).parents[1] / "page/index.html"
+    if page.exists():
+        text = page.read_text(encoding="utf-8"); parts = text.split("PARTS={")[1].split("}")[0]
+        assert [x.split(":")[0] for x in parts.split(",")] == list(b.SECTIONS) and all(f".{x}{{background" in text for x in b.SECTIONS) and all(f"{x}:" in text.split("const ORIGIN={")[1].split("};")[0] for x in g.ORIGINS)

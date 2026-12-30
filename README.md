@@ -1,6 +1,6 @@
 # Helios
 
-Helios finds, checks and keeps. It searches for tools, practices, research and news that make work with Claude faster, better and easier, throws out hype and danger, and remembers everything it has seen.
+Helios finds, checks and keeps. It searches for skills, tools, practices, research and news that make work with Claude faster, better and easier, throws out hype and danger, and remembers everything it has seen.
 
 What to do with a find is decided in a conversation. Installing, testing and building happen there as well, not in Helios. Afterwards Helios only gets told what is in use, so that the next search knows it.
 
@@ -9,7 +9,7 @@ What to do with a find is decided in a conversation. Installing, testing and bui
           |
        CLAUDE     searches, reads, judges with the rules of Helios
           |
-   projects <-> knowledge <-> papers      findings, in a private store
+   skills and projects <-> knowledge <-> papers      findings, in a private store
           |
    what is in use, what was decided      only on your own computer
 ```
@@ -32,9 +32,11 @@ Both read and write the same databases. A brief item must be saved in one of the
 - A skipped check gives no verdict. A project's own words are no proof. A number needs an outside test.
 - Research starts with what is in use but unchecked, then with the gaps that hold back the most kinds of work. Every run keeps one place for a surprise.
 - Cautions are shown beside a verdict and do not lower it. Real danger, unchecked points and missing outside proof do. A serious warning in the code can be explained, but it always stays visible, and for a project that is not established it blocks the best verdict.
+- A single skill is reviewed on its own, apart from the collection it comes from: what it knows that the model does not, when it starts, what its scripts do, and whether it keeps the open skill format.
+- A skill is called industry standard only when two known parties without ties to its maker use, tested or recommend it. Installs and stars do not count.
 - A practice counts as established only with several sources and known users. Unconfirmed findings stay short notes.
 - Old news, repeated sources and unsaved items are refused in the brief. An empty part needs a reason.
-- A research run that looked only for news, or that skipped the leading projects of its domain, is refused.
+- A research run that looked only for news, that left out skills, or that skipped the leading projects of its domain, is refused.
 - The brief says what to do and explains its technical words. Findings with the same message become one item.
 - After a change of Helios, the next run has to say whether the result got better.
 - Nothing is told twice: each item is compared with all earlier briefs.
@@ -52,7 +54,7 @@ The seal shows mistakes and careless changes. It does not stop someone who has f
 |---|---|
 | `playbooks/` | How Claude works: `start`, `paste`, `research`, `brief`, `workbench`, `feedback` |
 | `helios/` | Rules, code scanner and search over both databases. Python 3.12, no other packages |
-| `page/` | The page with the brief, workbench, knowledge and projects |
+| `page/` | The page with the brief, workbench, knowledge, skills and projects |
 | `tools/pack.py` | Packs rules and playbooks for the store |
 | `tools/removal_check.py` | Removes each protection once and expects a test to fail |
 | `tests/` | `python -m pytest tests` |
