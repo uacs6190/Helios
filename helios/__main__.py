@@ -4,15 +4,18 @@
   overview DATABASE [DOMAIN]             the short start of a session, or everything about one domain
   find DATABASE WORD [WORD ...]          search both databases and follow the links
   known DATABASE NAME [NAME ...]         were these projects looked at before?
+  sources DATABASE [DOMAIN or WORD ...]  the library: where to look first, what was read last, and which sources not to use
+  seen DATABASE LINK [LINK ...]          was this page read before, and what do we know from it?
   intake FILE DATABASE FOLDER            a pasted list of projects: which ones are known, which are new
   paper DATABASE [WORD ...]              the full reading notes that fit, or the list of all papers
   scan FOLDER owner/name [PATH]          fixed checks on a cloned project, or on the one skill in PATH, writes scan.json
-  form KIND                              an empty form: code, service, method, skill, card, knowledge, brief, upgrade, part, night, lesson or paper
+  form KIND                              an empty form: code, service, method, skill, app, card, knowledge, source, brief, upgrade, part, night, lesson or paper
   judge record.json DATABASE [scan.json FOLDER]     a full review of a project, writes result.json and card.json
   label FILE DATABASE FOLDER             adds the maker to entries that have none: {"name": {"maker": {...}, "trusted": [...]}}
   retire FILE DATABASE FOLDER            replaces old entries by a lesson: writes what to store and says what to delete
+  shrink DATABASE FOLDER                 older briefs become one line for each item, and runs older than the last seven are named
   local DATABASE FOLDER                  writes helios.db with a dated copy, helios.html, mine.jsonl, briefs.txt, papers.txt and a file that downloads the papers
-  save KIND FILE DATABASE [--night]      checks a card, knowledge, brief, upgrade, part, night or paper and seals the file
+  save KIND FILE DATABASE [--night]      checks a card, knowledge, brief, upgrade, part, night, source or paper and seals the file
 
 DATABASE is a text file with the saved answers of all collections: projects, knowledge, briefs and nights, and with mine.jsonl from the computer.
 """
@@ -21,7 +24,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import base, guard, keep, paste
+from . import base, guard, keep, library, paste
 from .archive import LimitExceeded
 from .model import LEAD
 
@@ -52,6 +55,10 @@ def run(args):
             print(base.find(text_of(database), words))
         case ["known", database, *names] if names:
             print(guard.were_known(text_of(database), names))
+        case ["sources", database, *words]:
+            print(library.sources(text_of(database), words, base.date.today()))
+        case ["seen", database, *urls] if urls:
+            print(library.seen(text_of(database), urls, base.date.today()))
         case ["intake", file, database, folder]:
             lines, marked = paste.intake(text_of(file), text_of(database))
             print("\n".join(lines))
@@ -61,7 +68,7 @@ def run(args):
                 print(f"Store {name}.json as projects/{name}. It now shows that the person asked for it")
         case ["paper", database, *words]:
             print(base.papers(text_of(database), words) or "No note fits.")
-        case ["form", kind] if kind in base.FORMS or kind in ("code", "service", "method", "skill", "card"):
+        case ["form", kind] if kind in base.FORMS or kind in ("code", "service", "method", "skill", "app", "card"):
             print(json.dumps(base.FORMS.get(kind) or guard.template(kind), indent=1))
         case ["scan", folder, repo, *path] if len(path) < 2:
             result = guard.scan(folder, repo, path=path[0] if path else "")
@@ -75,7 +82,7 @@ def run(args):
             result = guard.judge(load(record), guard.read_database(text_of(database))[0], load(rest[0]) if rest else None, rest[1] if rest else None)
             write("result.json", result)
             write("card.json", guard.make_card(result))
-            print(guard.summary(result) + "\nSaved: result.json for the collection reviews, card.json for the collection projects. Store both unchanged.")
+            print(guard.summary(result) + "\nSaved: card.json for the collection projects. Store it unchanged. result.json is for this conversation only and is not stored.")
         case ["label", file, database, folder]:
             Path(folder).mkdir(parents=True, exist_ok=True)
             for number, (path, entry) in enumerate(keep.label(load(file), text_of(database)).items()):
@@ -90,6 +97,14 @@ def run(args):
             print("Passed. In this order:\n1. Store lesson.json in the collection knowledge.")
             print("\n".join(f"2. Store brief-{name}.json as briefs/{name}. Its old items are now one line each." for name in briefs))
             print("3. Only after that, delete:\n" + "\n".join(delete))
+        case ["shrink", database, folder]:
+            data, folder = base.read(text_of(database)), Path(folder)
+            briefs, nights = base.shrink(data, base.date.today())
+            folder.mkdir(parents=True, exist_ok=True)
+            for name, b in briefs.items():
+                write(folder / f"brief-{name}.json", b)
+                print(f"Store brief-{name}.json as briefs/{name}. One line for each item is left")
+            print("\n".join(f"Then delete nights/{n}" for n in nights) or "No old run has to go.")
         case ["local", database, folder]:
             Path(folder).mkdir(parents=True, exist_ok=True)
             print(json.dumps(keep.local(text_of(database), Path(folder) / "helios.db")))

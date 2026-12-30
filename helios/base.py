@@ -4,7 +4,7 @@ import re
 from datetime import date, timedelta
 
 from . import guard as g
-from .guard import Refused, link, said, sealed, words
+from .guard import Refused, link, long, said, sealed, words
 from .verify import MEASURED
 
 STATES = ("experimental", "tested", "in use", "established")     # how well something is proven, from least to most
@@ -12,7 +12,7 @@ KINDS = ("practice", "pattern", "standard", "finding", "fact")      # a fact is 
 UPGRADES = ("recommended", "approved", "done", "dropped")
 LABELS = ("confirmed", "official", "company claim")                 # shown by outsiders, documented fact of the maker, promise of the maker
 ALIKE = 0.6                                                      # share of common words from which two texts tell the same story
-SECTIONS = {"news": ("projects", "knowledge"), "research": ("knowledge",), "skills": ("projects",), "projects": ("projects",)}      # parts of a brief in reading order, and where each is stored
+SECTIONS = {"news": ("projects", "knowledge"), "research": ("knowledge",), "skills": ("projects",), "apps": ("projects",), "projects": ("projects",)}      # parts of a brief in reading order, and where each is stored
 EFFECTS = ("better", "same", "worse", "cannot tell")
 ACTIONS = ("use", "try", "watch", "know")
 READ = ("whole paper", "main text")                              # an abstract alone is not a read paper
@@ -20,12 +20,15 @@ ALERTS = ("offer", "deadline", "change")                         # whatever is d
 JARGON = ("mcp", "rag", "moe", "mixture-of-experts", "subagent", "embedding", "quantization", "quantized", "harness", "effort level", "prompt injection", "fine-tuning", "inference",
           "context window", "benchmark", "placebo", "code index", "supply chain", "parameters")        # words that a brief has to explain
 PRIVATE = ("part", "upgrade")                                      # what the person uses and decided. It lives only on their computer, never in the store or the repository
+BRIEF_WORDS = 400                                                # a brief is read in one sitting. Details are given when somebody asks
+ITEM = {"headline": 90, "what": 260, "for_us": 150, "new": 150}      # characters for each field of an item
+DATED = re.compile(r"\b\d{1,2}(st|nd|rd|th)? (of )?(January|February|March|April|May|June|July|August|September|October|November|December)\b|\b(January|February|March|April|May|June|July|August|September|October|November|December) \d{1,2}\b|\bversion \d+\.\d+\.\d+")
 RECENT = 14                                                      # days in which a publication still counts as news
 
 FORMS = {
     "knowledge": {
         "title": "the practice or finding in a few words", "topic": "one of: " + ", ".join(g.AREAS), "kind": ", ".join(KINDS),
-        "what": "what it is, in plain words", "why_it_works": "", "how_to_use": ["short steps for using it"], "limits": ["when not to use it"],
+        "what": "what it is, in plain words", "why_it_works": "", "reuse": "in which later work this will be looked up, and what is done differently then", "how_to_use": ["short steps for using it"], "limits": ["when not to use it"],
         "source": "https link to the original", "published": "YYYY-MM-DD or YYYY-MM", "own_places": ["sites of the authors"],
         "evidence": [{"says": "", "quote": "exact words", "url": "", "who": "", "kind": "independent, official or author", "setup": "for numbers: models and tasks"}],
         "used_by": [{"who": "", "url": "where they say so"}], **g.EFFECT, "state": ", ".join(STATES) + ", outdated",
@@ -34,15 +37,15 @@ FORMS = {
     "brief": {
         "date": "YYYY-MM-DD", "title": "", "summary": "what matters most, in three sentences",
         "alerts": [{"kind": ", ".join(ALERTS), "text": "one or two sentences: what it is, who gets it, what to do", "until": "YYYY-MM-DD, or empty when there is no end", "source": "https", "from": "the company or person it comes from"}],
-        **{part: [{"headline": "", "topic": "a domain from the list", "what": "what was published or happened", "matters": "why it matters", "for_us": "what it means for our system",
-                   "action": ", ".join(ACTIONS), "label": " or ".join(LABELS), "source": "https original", "published": "YYYY-MM-DD",
-                   "stored": ["names in the " + " or ".join(where) + " database"], "new": "only when an earlier brief had this subject: what we did not know then", **g.MADE_BY}] for part, where in SECTIONS.items()},
-        "do": [{"what": "one thing that is worth doing now", "takes": "how long", "gain": "what it brings", "until": "YYYY-MM-DD when it is no longer worth it after a day, or empty. Taken from the alert when it rests on one", "rests_on": ["a tested entry, a tool that is WORTH IT, or the source of an alert in this brief"]}],
-        "dangers": [{"headline": "", "text": "what happens and who is hit", "do": "how to stay clear of it", "source": "https", "published": "YYYY-MM-DD", "from": "who found or reported it", "stored": ["name in either database"], "new": ""}],
-        "terms": [{"word": "a word that a newcomer does not know", "meaning": "in plain words"}],
-        "nothing": {"do": "only when nothing is worth doing now: why", **{part: "only for an empty part: what was searched and why nothing was good enough" for part in SECTIONS}},
-        "footnotes": [{"text": "unproven but interesting, a few sentences", "source": "https", "stored": ["name in the knowledge database"]}],
-        "learn": "one thing worth understanding, explained simply", "changes": ["what changed in the databases"]},
+        **{part: [{"headline": f"at most {ITEM['headline']} characters", "topic": "a domain from the list", "what": f"the main point in one or two sentences, at most {ITEM['what']} characters",
+                   "for_us": f"what to do with it, and for which work, at most {ITEM['for_us']} characters", "action": ", ".join(ACTIONS), "label": " or ".join(LABELS), "source": "https original", "published": "YYYY-MM-DD",
+                   "stored": ["names in the " + " or ".join(where) + " database" + (", or empty: news need not be stored" if part == "news" else "")], "new": "only when an earlier brief had this subject: what we did not know then", **g.MADE_BY}] for part, where in SECTIONS.items()},
+        "do": [{"what": "one thing that is worth doing now", "takes": "how long", "gain": "what it brings", "until": "YYYY-MM-DD when it is no longer worth it after a day, or empty. Taken from the alert when it rests on one", "rests_on": ["a tested entry, a tool that is WORTH IT, or the source of an alert or danger of this brief"]}],
+        "dangers": [{"headline": "", "text": "what happens and who is hit, at most 260 characters", "do": "how to stay clear of it, at most 170 characters", "source": "https", "published": "YYYY-MM-DD", "from": "who found or reported it", "new": ""}],
+        "terms": [{"word": "a word that a newcomer does not know", "meaning": "in plain words. Better: use a plain word and leave this empty"}],
+        "empty": ["the parts in which nothing was good enough"], "nothing": {"do": "only when nothing is worth doing now: why"},
+        "footnotes": [{"text": "unproven but interesting, one or two sentences", "source": "https"}],
+        "learn": f"one idea worth understanding, at most 300 characters. The whole brief has at most {BRIEF_WORDS} words"},
     "upgrade": {
         "title": "", "based_on": ["names from either database"], "part": "part of our system", "now": "how it is today", "after": "how it would be",
         "why": "", "steps": ["exact changes"], "effort": "minutes, hours, days or weeks", "risk": "", "undo": "how to go back",
@@ -50,6 +53,7 @@ FORMS = {
     "night": {
         "night": "YYYY-MM-DD", "area": "the domains of this run", "leading": ["the most used and most respected projects and papers of these domains, each stored in a database"],
         "searches": {part: ["what was searched"] for part in SECTIONS},
+        "library": ["sources of the library that were opened first"], "library_unused": "only when none was opened: why none fits",
         "last_change": {"effect": ", ".join(EFFECTS), "seen": "what the last change of Helios did to this result, and how that shows"}},
     "lesson": {
         "title": "what the old things were, in a few words", "topic": "a domain from the list", "retired": ["names of the entries that go"], "replaced_by": "the better entry, or the one that sums them up",
@@ -59,9 +63,15 @@ FORMS = {
         "published": "YYYY-MM-DD or YYYY-MM", "version": "", "read": " or ".join(READ), "gist": "the whole paper in two sentences", "question": "what it wanted to find out", "method": "how it was done: what was compared, on what, how often",
         "results": [{"found": "one result with its numbers", "where": "section or table"}], "limits": ["what it does not show"], "use": ["what we do because of it"], "terms": [{"word": "", "meaning": "in plain words"}],
         "supports": ["titles from the knowledge database"], "missing": "what was not read or could not be checked", "changed": "only for a note that exists: what changed", **g.MADE_BY},
+    "source": {
+        "title": "name of the site or author", "link": "https address of the site, or of the part that is meant", "kind": "official, tester, research, reporter, expert or directory", "topics": ["domains from the list"],
+        "good_for": "what can be found there", "not_for": "where it is weak or has an interest of its own", "how": "the quickest way to what is new: a feed, a file, a search",
+        "changes_every": "days after which it is worth reading again, as a number", "last_read": "YYYY-MM-DD", "newest": "the newest thing seen there, so that the next visit starts after it",
+        "checks": [{"says": "one exact claim of this source", "page": "its page", "result": "right, wrong or open", "compared_with": "a page outside this source", "who": "who wrote that page", "because": "only when a wrong one is right now"}],
+        "pages": [{"url": "a page worth opening again", "holds": "what is there"}], "dropped": "only to stop using it: why", **g.MADE_BY},
     "part": {"part": "", "uses": "what we use for it now", "purpose": "", "weak": ["known weaknesses"],
              "projects": ["names from the projects database that are installed or in use for this"]}}
-NAME = {"knowledge": "title", "brief": "date", "upgrade": "title", "part": "part", "night": "night", "lesson": "title", "paper": "title"}
+NAME = {"knowledge": "title", "brief": "date", "upgrade": "title", "part": "part", "night": "night", "lesson": "title", "paper": "title", "source": "title"}
 
 
 def read(text):
@@ -91,6 +101,11 @@ def rows(value, most=40):
     return [v for v in value if isinstance(v, dict)][:most] if isinstance(value, list) else []
 
 
+def many(name, value, count, most):
+    some = [v for v in value if isinstance(v, str)] if isinstance(value, list) else []
+    return ([f"{name}: {len(some)} entries, at most {count}. Keep the ones that change what somebody does"] if len(some) > count else []) + [w for n, v in enumerate(some, 1) for w in long(f"{name}.{n}", v, most)]
+
+
 def day(value):
     try:
         return date.fromisoformat(value if len(value) == 10 else value + "-01")
@@ -116,6 +131,15 @@ def finish(entry, record, today, wrong):
 def knowledge(r, data, today):
     wrong = [f"{k}: missing or too short" for k, n in (("title", 5), ("what", 40), ("why_it_works", 20), ("would_change", 5)) if not said(r.get(k), n)]
     wrong += g.effect_problems(r) + g.maker_problems(r)
+    if not said(r.get("reuse"), 25):
+        wrong.append("reuse: in which later work will this be looked up, and what will be done differently then? Without an answer it is no knowledge: tell it in the brief and do not store it")
+    if DATED.search(f"{r.get('title')} {r.get('what')}"):
+        wrong.append("what: this tells an event. Events, single attacks, releases and prices belong in the brief. Store only the lasting rule behind it, and put the date under published")
+    wrong += long("what", r.get("what"), 350) + long("why_it_works", r.get("why_it_works"), 200) + long("reuse", r.get("reuse"), 200) + many("how_to_use", r.get("how_to_use"), 5, 140) + many("limits", r.get("limits"), 3, 140)
+    if len(rows(r.get("evidence"))) > 3:
+        wrong.append("evidence: at most three, the strongest ones")
+    for number, e in enumerate(rows(r.get("evidence")), 1):
+        wrong += long(f"evidence.{number}.says", e.get("says"), 200) + long(f"evidence.{number}.quote", e.get("quote"), 150) + long(f"evidence.{number}.setup", e.get("setup"), 120)
     if r.get("topic") not in g.AREAS or r.get("kind") not in KINDS or r.get("state") not in (*STATES, "outdated"):
         wrong.append("topic, kind and state: use the listed words")
     when = day(r.get("published"))
@@ -176,7 +200,7 @@ def knowledge(r, data, today):
     if wrong:
         raise Refused("\n".join(wrong))
     return finish("knowledge", {
-        "title": words(r["title"], 120), "topic": r["topic"], "kind": r["kind"], "what": words(r["what"]), "why_it_works": words(r["why_it_works"], 700),
+        "title": words(r["title"], 120), "topic": r["topic"], "kind": r["kind"], "what": words(r["what"]), "why_it_works": words(r["why_it_works"], 700), "reuse": words(r["reuse"], 200),
         "how_to_use": steps, "limits": limits, "source": r["source"], "published": r["published"], "evidence": evidence, "used_by": users,
         **g.effect_part(r), "state": state, "asked_state": r["state"], "projects": [x for x in r.get("projects") or [] if isinstance(x, str)][:12],
         "replaces": replaces[:8], "changed": words(r.get("changed"), 400), "would_change": words(r["would_change"], 400), **g.maker_part(r)}, today, wrong)
@@ -254,14 +278,18 @@ def brief(r, data, today):
     if not said(r.get("title"), 5) or not said(r.get("summary"), 40):
         wrong.append("title and summary: needed, also when little happened")
     parts, notes, nothing = {}, [], r.get("nothing") if isinstance(r.get("nothing"), dict) else {}
+    empty, named = [p for p in SECTIONS if not rows(r.get(p))], r.get("empty") if isinstance(r.get("empty"), list) else []
+    if set(empty) != set(named):
+        wrong.append(f"empty: name exactly the parts in which nothing was good enough, here {empty}. The reader sees them, so nothing is left out in silence")
+    wrong += long("summary", r.get("summary"), 350) + long("learn", r.get("learn"), 300)
     for part, where in SECTIONS.items():
         parts[part] = []
-        if not rows(r.get(part)) and not said(nothing.get(part), 40):
-            wrong.append(f"{part}: empty. Search for it, or say under nothing.{part} what was searched and why nothing was good enough")
         for number, i in enumerate(rows(r.get(part)), 1):
             name = f"{part}.{number}"
-            if not all(said(i.get(k), n) for k, n in (("headline", 8), ("what", 40), ("matters", 20), ("for_us", 15))):
-                wrong.append(f"{name}: needs headline, what, matters and for_us")
+            if not all(said(i.get(k), n) for k, n in (("headline", 8), ("what", 40), ("for_us", 15))):
+                wrong.append(f"{name}: needs headline, what and for_us")
+            for k, most in ITEM.items():
+                wrong += long(f"{name}.{k}", i.get(k), most)
             if i.get("action") not in ACTIONS:
                 wrong.append(f"{name}: action must be one of {', '.join(ACTIONS)}. What leads to nothing does not belong in the brief")
             if i.get("topic") not in g.AREAS or i.get("label") not in LABELS:
@@ -275,33 +303,29 @@ def brief(r, data, today):
                 wrong.append(f"{name}: a promise of speed, savings or quality is a company claim, not official")
             fresh(name, i)
             wrong += g.maker_problems(i, f"{name}: ")
-            stored = i.get("stored")
-            if not isinstance(stored, list) or not stored or missing(stored, data, *where):
+            stored = [x for x in i.get("stored") or [] if isinstance(x, str)] if isinstance(i.get("stored"), list) else []
+            if not stored and part != "news" or missing(stored, data, *where):      # news passes. What lasts is stored first
                 wrong.append(f"{name}: store it in the {' or '.join(where)} database first, and name it exactly under stored")
-            card = part in ("skills", "projects") and isinstance(stored, list) and stored and g.same(stored[0], data["projects"])
-            if card and (card.get("kind") == "skill") != (part == "skills"):
-                wrong.append(f"{name}: {card['tool']} belongs under {'skills' if part == 'projects' else 'projects'}. Under skills stand single skills, whole collections are projects")
-            parts[part].append({**{k: words(i.get(k), 900) for k in ("headline", "topic", "what", "matters", "for_us", "action", "label", "source", "published", "new")}, "stored": stored, **g.maker_part(i),
-                                **({"verdict": card["decision"]} if card else {})})
+            card = part in ("skills", "apps", "projects") and stored and g.same(stored[0], data["projects"])
+            if card and (right := g.SORTS.get(card.get("kind"), "projects")) != part:
+                wrong.append(f"{name}: {card['tool']} belongs under {right}. Under skills stand single skills, under apps finished apps and services, and everything else is a project")
+            parts[part].append({**{k: words(i.get(k), 900) for k in ("headline", "topic", "what", "for_us", "action", "label", "source", "published", "new")}, "stored": stored, **g.maker_part(i),
+                                **({"verdict": card["decision"]} if card else {}), **({"free": card["app"]["free"]["plan"], "reach": card["app"]["reach"]} if card and card.get("app") else {})})
         parts[part].sort(key=lambda i: list(g.AREAS).index(i["topic"]) if i["topic"] in g.AREAS else 99)
     for number, n in enumerate(rows(r.get("footnotes")), 1):
-        if not said(n.get("text"), 30) or len(words(n["text"], 5000)) > 600 or not link(n.get("source")):
-            wrong.append(f"footnotes.{number}: a few sentences and an https source")
+        if not said(n.get("text"), 30) or len(words(n["text"], 5000)) > 250 or not link(n.get("source")):
+            wrong.append(f"footnotes.{number}: one or two sentences and an https source")
         fresh(f"footnotes.{number}", n)
-        if missing(n.get("stored") or [""], data, "projects", "knowledge"):
-            wrong.append(f"footnotes.{number}: store it in a database first and name it under stored")
-        notes.append({"text": words(n.get("text"), 600), "source": n.get("source"), "stored": n.get("stored")})
+        notes.append({"text": words(n.get("text"), 250), "source": n.get("source"), "stored": []})
     dangers = []
     for number, x in enumerate(rows(r.get("dangers")), 1):
         name, when = f"dangers.{number}", day(x.get("published"))
-        if not all(said(x.get(k), n) for k, n in (("headline", 8), ("text", 30), ("do", 15), ("from", 2))) or len(words(x["text"], 5000)) > 500 or not link(x.get("source")) or not when or when > today:
-            wrong.append(f"{name}: needs headline, a short text, do, from, an https source and its real date")
+        if not all(said(x.get(k), n) for k, n in (("headline", 8), ("text", 30), ("do", 15), ("from", 2))) or len(words(x["text"], 5000)) > 260 or len(words(x["do"], 5000)) > 170 or not link(x.get("source")) or not when or when > today:
+            wrong.append(f"{name}: needs headline, a text of at most 260 characters, do with at most 170, from, an https source and its real date")
         fresh(name, x)
-        if missing(x.get("stored") or [""], data, "projects", "knowledge"):
-            wrong.append(f"{name}: store it in a database first and name it under stored")
-        dangers.append({**{k: words(x.get(k), 500) for k in ("headline", "text", "do", "source", "published", "from", "new")}, "stored": x.get("stored")})
+        dangers.append({**{k: words(x.get(k), 500) for k in ("headline", "text", "do", "source", "published", "from", "new")}, "stored": []})
     sent, todo = alerts(r, wrong, earlier), []
-    if not rows(r.get("do")) and not said(nothing.get("do"), 30):
+    if not rows(r.get("do")) and not said(nothing.get("do"), 20):
         wrong.append("do: name what is worth doing now, or say under nothing.do why nothing is")
     if len(rows(r.get("do"))) > 3:
         wrong.append("do: three things at most")
@@ -309,20 +333,43 @@ def brief(r, data, today):
         rests = [n for n in x.get("rests_on") or [] if isinstance(n, str)]
         if not all(said(x.get(k), n) for k, n in (("what", 15), ("takes", 3), ("gain", 15))):
             wrong.append(f"do.{number}: needs what, takes and gain")
-        if not any(page(n) in {page(a["source"]) for a in sent} or low(n) in data["knowledge"] and proven(n, data) >= 1 or (c := g.same(n, data["projects"])) and c["decision"] == "WORTH IT" for n in rests):
-            wrong.append(f"do.{number}: rests_on needs a tested entry, a tool that is WORTH IT, or the source of an alert in this brief")
+        if not any(page(n) in {page(a["source"]) for a in [*sent, *dangers]} or low(n) in data["knowledge"] and proven(n, data) >= 1 or (c := g.same(n, data["projects"])) and c["decision"] == "WORTH IT" for n in rests):
+            wrong.append(f"do.{number}: rests_on needs a tested entry, a tool that is WORTH IT, or the source of an alert or danger in this brief")
         last = min([a["until"] for a in sent if a["until"] and page(a["source"]) in {page(n) for n in rests}] + [x.get("until")] * bool(x.get("until")), default="")
         if x.get("until") and not day(x["until"]):
             wrong.append(f"do.{number}: until must be a real date, or empty")
         todo.append({**{k: words(x.get(k), 300) for k in ("what", "takes", "gain")}, "until": last, "rests_on": rests})
     terms = [{k: words(x.get(k), 250) for k in ("word", "meaning")} for x in rows(r.get("terms"), 20) if said(x.get("word"), 2) and said(x.get("meaning"), 10)]
-    shown = low(" ".join(str(v) for i in [r, *rows(r.get("alerts")), *todo, *dangers, *notes, *(i for part in SECTIONS for i in rows(r.get(part)))] for k, v in i.items() if k in ("title", "summary", "learn", "headline", "what", "matters", "for_us", "text", "do", "gain") and isinstance(v, str)))
+    shown = low(" ".join(str(v) for i in [r, *rows(r.get("alerts")), *todo, *dangers, *notes, *(i for part in SECTIONS for i in rows(r.get(part)))] for k, v in i.items() if k in ("title", "summary", "learn", "headline", "what", "for_us", "text", "do", "gain") and isinstance(v, str)))
     for w in JARGON:
         if re.search(rf"\b{re.escape(w)}s?\b", shown) and not any(w in low(t["word"]) or low(t["word"]) in w for t in terms):
             wrong.append(f"terms: explain {w!r}, or use a plain word")
-    return finish("brief", {"date": r.get("date"), "title": words(r.get("title"), 140), "summary": words(r.get("summary"), 900), "do": todo, "dangers": dangers, "terms": terms, "alerts": sent, **parts,
-                            "nothing": {part: words(nothing.get(part), 400) for part in ("do", *SECTIONS) if not (todo if part == "do" else parts[part])}, "footnotes": notes,
-                            "learn": words(r.get("learn"), 1500), "changes": lines(r.get("changes"), 5, 30)}, today, wrong)
+    done = {"date": r.get("date"), "title": words(r.get("title"), 140), "summary": words(r.get("summary"), 900), "do": todo, "dangers": dangers, "terms": terms, "alerts": sent, **parts,
+            "empty": empty, "nothing": {"do": words(nothing.get("do"), 200)} if not todo else {}, "footnotes": notes, "learn": words(r.get("learn"), 1500)}
+    size = length(done)
+    if size > BRIEF_WORDS:
+        wrong.append(f"length: {size} words, at most {BRIEF_WORDS}. Drop the weakest items first, then shorten. Whoever wants more asks")
+    return finish("brief", done, today, wrong)
+
+
+def length(b):
+    """How many words a reader sees."""
+    fields = ("title", "summary", "learn", "headline", "what", "for_us", "new", "text", "do", "gain", "takes", "word", "meaning")
+    return sum(len(v.split()) for i in [b, *b["do"], *b["dangers"], *b["terms"], *b["alerts"], *b["footnotes"], *told(b)] for k, v in i.items() if k in fields and isinstance(v, str))
+
+
+def shrink(data, today):
+    """(old briefs as one line for each item, names of old runs that can go). Only what stops a repetition stays, and deadlines that are still open."""
+    briefs, line = sorted(data["brief"].values(), key=lambda b: b["date"], reverse=True), ("headline", "topic", "source", "published", "stored", "replaced_by")
+    out = {}
+    for b in briefs[1:]:
+        if b.get("short"):
+            continue
+        items = lambda part: [{k: i[k] for k in line if k in i} for i in b.get(part, [])]
+        out[b["date"]] = sealed({"entry": "brief", "date": b["date"], "title": b["title"], "summary": b["summary"], "short": True, "do": [], "terms": [], "learn": "", "empty": [], "nothing": {},
+                                 "alerts": b.get("alerts", []), "dangers": items("dangers"), "footnotes": [{"text": words(n["text"], 90), "source": n["source"], "stored": n.get("stored") or []} for n in b.get("footnotes", [])],
+                                 **{part: items(part) for part in SECTIONS}, "saved": b["saved"], "rules": b["rules"]})
+    return out, [n["night"] for n in sorted(data["night"].values(), key=lambda n: n["night"], reverse=True)[7:]]
 
 
 def waiting(data):
@@ -347,12 +394,12 @@ def kit(text, job, wanted=()):
     for k in good:
         out += [f"{k['title']} ({k['state']}). {k['what']}", *(f"   - {x}" for x in k["how_to_use"]), *(f"   but: {x}" for x in k["limits"][:2])]
     out += [] if good else ["nothing yet"]
-    for title, some in (("SKILLS", [c for c in cards if c.get("kind") == "skill"]), ("TOOLS", [c for c in cards if c.get("kind") != "skill"])):
+    for title, some in (("SKILLS", [c for c in cards if c.get("kind") == "skill"]), ("APPS AND SERVICES", [c for c in cards if c.get("kind") == "app"]), ("TOOLS", [c for c in cards if c.get("kind") not in g.SORTS])):
         out += ["", title, *([f"{c['tool']}: {status(c, data)}, {c['decision']}. {c['what'][:200]}" for c in some if status(c, data) in ("using", "implement")] or ["none is in use or ready for this"])]
     look = [c["tool"] for c in cards if status(c, data) == "between"]
     out += ["", "NOT DECIDED YET, needs a full review before use: " + ", ".join(look)] if look else []
     out += ["", "LEAVE THESE ALONE, already checked", *(f"{c['tool']}: {c['why'][:160]}" for c in cards if status(c, data) == "scrapped")]
-    bad = [f"{x['headline']}. {x['do']}" for b in sorted(data["brief"].values(), key=lambda b: b["date"], reverse=True)[:7] for x in b.get("dangers", [])]
+    bad = [f"{x['headline']}. {x.get('do') or x['source']}" for b in sorted(data["brief"].values(), key=lambda b: b["date"], reverse=True)[:7] for x in b.get("dangers", [])]
     out += ["", "DANGERS NOW", *bad] if bad else []
     out += ["", "NOTHING PROVEN YET for: " + (", ".join(gaps(data, areas)) or "none") + ". Search there next"]
     return "\n".join(out)
@@ -369,16 +416,22 @@ def night(r, data, today):
         wrong.append("night and area: the date as YYYY-MM-DD and the domains")
     for part in SECTIONS:
         if not lines(searches.get(part), 5):
-            wrong.append(f"searches.{part}: nothing was searched. A run covers news, research, skills and projects")
+            wrong.append(f"searches.{part}: nothing was searched. A run covers news, research, skills, apps and projects")
     leading = lines(r.get("leading"), 2, 40)
     if len(leading) < 3:
         wrong.append("leading: at least three leading projects or papers of these domains")
     for n in missing(leading, data, "projects", "knowledge"):
         wrong.append(f"leading: {n!r} is in no database. Store it, also when it is rejected")
+    first, good = lines(r.get("library"), 2, 40), [s["title"] for s in data["source"].values() if s["state"] == "trusted"]
+    if good and not first and not said(r.get("library_unused"), 25):
+        wrong.append("library: name the sources of the library that were opened first, or say under library_unused why none fits. The command sources shows them")
+    for n in first:
+        if low(n) not in data["source"]:
+            wrong.append(f"library: {n!r} is not in the library")
     change = r.get("last_change") if isinstance(r.get("last_change"), dict) else {}
     if change.get("effect") not in EFFECTS or not said(change.get("seen"), 20):
         wrong.append(f"last_change: did the last change of Helios make this result better? effect ({', '.join(EFFECTS)}) and what shows it")
-    return finish("night", {"night": r.get("night"), "last_change": {k: words(change.get(k), 400) for k in ("effect", "seen")}, "area": words(r.get("area"), 200), "leading": leading,
+    return finish("night", {"night": r.get("night"), "last_change": {k: words(change.get(k), 400) for k in ("effect", "seen")}, "area": words(r.get("area"), 200), "leading": leading, "library": first, "library_unused": words(r.get("library_unused"), 300),
                             "searches": {part: lines(searches.get(part), 5, 40) for part in SECTIONS}}, today, wrong)
 
 
@@ -503,7 +556,7 @@ def status(card, data):
     return "between" if card["decision"] in ("WATCH", "WAITING") else "scrapped"
 
 
-CHECK = {"knowledge": knowledge, "brief": brief, "upgrade": upgrade, "part": part, "night": night, "lesson": lesson, "paper": paper}
+CHECK = {"knowledge": knowledge, "brief": brief, "upgrade": upgrade, "part": part, "night": night, "lesson": lesson, "paper": paper, "source": lambda r, data, today: __import__("helios.library", fromlist=["source"]).source(r, data, today)}
 
 
 # ----------------------------------------------------------------- reading both databases
@@ -551,6 +604,12 @@ def overview(text, today=None):
     skills = [c for c in data["projects"] if c.get("kind") == "skill"]
     bare = [job for job, (_, areas) in g.JOBS.items() if not any(c["area"] in areas and status(c, data) in ("using", "implement", "between") for c in skills)]
     out += [f"SKILLS: {len(skills)} single skills are known, {sum(c['decision'] == 'WORTH IT' for c in skills)} of them worth it. No good or promising one yet for: {', '.join(bare) or 'none'}", ""]
+    apps = [c for c in data["projects"] if c.get("kind") == "app"]
+    stale = [c["tool"] for c in apps if c["decision"] not in ("SKIP", "AVOID", "PASSED") and (today - date.fromisoformat(c["app"]["free"]["checked"])).days > g.FREE_AGAIN]
+    out += [f"APPS AND SERVICES: {len(apps)} are known. " + "; ".join(f"{r}: {', '.join(c['tool'] for c in apps if c['app']['reach'] == r) or 'none'}" for r in g.REACH), *(["Their free plan was read long ago, look again: " + ", ".join(stale)] if stale else []), ""]
+    from . import library
+    kept = [s for s in data["source"].values() if s["state"] != "dropped"]
+    out += [f"LIBRARY: {len(kept)} sources, {sum(s['state'] == 'trusted' for s in kept)} trusted. Before any search on the internet run the command sources with the domain, and seen with a link. Worth reading again: " + (", ".join(s["title"] for s in kept if library.due(s, today)) or "none"), ""]
     unchecked = [c["tool"] for c in data["projects"] if status(c, data) == "using" and c["decision"] != "WORTH IT"]
     out += ["IN USE WITHOUT A GOOD FULL REVIEW, review these before any new find: " + ", ".join(unchecked), ""] if unchecked else []
     out += ["OPEN DEADLINES", *(f"{d}: {t} {s}" for d, t, s in last), ""] if last else []
@@ -587,5 +646,5 @@ def find(text, wanted):
     out += [f"REPLACED   {x['title']} ({', '.join(x['retired'])}) by {x['replaced_by']}. {x['why']} " + " ".join(x["lessons"]) for x in data["lesson"].values() if fits(x)]
     names = {low(k["title"]) for k in known} | {low(c["tool"]) for c in cards}
     out += [f"UPGRADE    {u['state']}: {u['title']}. {u['reason'] or u['why']}" for u in data["upgrade"].values() if fits(u) or names & {low(b) for b in u["based_on"]}]
-    out += [f"BRIEF      {b['date']}: {i['headline']}" for b in data["brief"].values() for i in told(b) + b.get("dangers", []) if fits(i) or names & {low(s) for s in i["stored"]}]
+    out += [f"BRIEF      {b['date']}: {i['headline']}" for b in data["brief"].values() for i in told(b) + b.get("dangers", []) if fits(i) or names & {low(s) for s in i.get("stored", [])}]
     return "\n".join(out) or "Nothing in either database."

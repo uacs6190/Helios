@@ -19,15 +19,33 @@ Do not repeat the searches of the last nights.
 
 **Start with the leaders of the domain.** Before anything else, list the projects and papers that most people use and that respected engineers build or recommend. Every one of them gets an entry, also when it is rejected, so that the reason is known. For a rejected one, a short card is enough. A famous project that is missing in the databases is a gap to close first.
 
-Every run searches for all four: news, research and papers, skills, projects. A run that found only news is not finished.
+Every run searches for all five: news, research and papers, skills, apps and services, projects. A run that found only news is not finished.
 
 ## 2. Search like a person
+
+### First the library
+
+The library holds the sources that proved right, and every page that was read. It saves searches, so it comes before the internet:
+
+1. `python3 -m helios sources known.txt DOMAIN` shows where to look first, what was the newest thing seen there, and which sources not to use. Open the ones that are worth reading again, by the way named under `how`, and read only what is newer.
+2. `python3 -m helios seen known.txt LINK` before opening any page. READ: use the stored entry and do not open the page again. AGAIN: look only for what changed. Open a READ page again only for a detail that the entry lacks, or when a decision depends on the exact words.
+3. Search the internet only for what these two do not answer.
+
+After the search, keep the library up to date (`form source`):
+- **Add** a source when two of its claims, on two different pages, were compared with pages of others and were right. The program works out the state from these checks. One good page is not enough, and neither is a famous name.
+- **Update** every source that was opened: `last_read`, `newest`, and new `checks`. Earlier checks stay by themselves. A claim that turned out wrong is recorded as well.
+- **Drop** one that was wrong too often, was sold, hides advertising or copies makers without saying so. It stays in the list as a warning.
+- The list of sites that were used often but never checked shows what to add next. Add few and good ones.
+
+A trusted source is a reason to look there first. It is never a proof: the exact claim is still opened and checked, and the maker of a product stays the maker, also on a trusted page.
+
+### On the internet
 
 Follow leads. Read a paper, then what it cites, who used it, and who disagrees. Look at:
 - papers with measured gains, technical reports of AI labs, engineering documentation and standards
 - blogs of engineers with a record of good work, independent tests, talks that have a transcript
 - repositories, frameworks, prompts, instruction files and scripts
-- single skills, which have their own way of searching below
+- single skills, and apps and services, which have their own ways of searching below
 
 Known names are a reason to look, never a proof. Good work by unknown people counts the same.
 
@@ -49,12 +67,44 @@ Start from the job, not from a list: which kinds of work have no skill yet (the 
 
 A skill is worth having when it holds something the model does not know, does one job, starts at the right moment, and somebody measured the same work with and without it. A good text without such a test is WATCH. Studies of many skills count for a single one only when they name it.
 
+### Apps, services and new companies
+
+Many things that make daily work easier are finished apps or services, from a company the person has never heard of. Find them before they are needed. An entry gets `kind: app` and the name of the product.
+
+**It belongs here when** a part of it is free without an end, and developers rely on it or gain much from it. A trial, a price cut or credits for start-ups are not a free plan. An open program that has to be built or set up by hand is a project.
+
+Search from the need, not from a list: connecting computers, sharing files, moving data, passwords and keys, testing, watching errors, databases, hosting, sending mail, notes, screen and window work, talking to an AI. What do people in this field open every morning? What did they stop doing by hand because of it?
+
+1. **Daily tools:** large surveys of developers, and pages on which known teams describe what they work with. `daily tool` needs two outside pages from different places.
+2. **Upcoming:** companies of the last four years that known teams or experts already rely on, new companies of start-up programmes, and launches that people still use months later. `upcoming` needs one outside page. A launch day with many votes shows nothing.
+3. **Read the free plan** on the maker's own page, with its limits and whether a payment card is needed. It is dated, and the overview says when it has to be read again.
+4. **Say what it replaces,** and name the open or built-in way as well. When that is enough, the app is not needed.
+
+Danger matters here as much as in code: such an app often reaches files, the network or other accounts. A full review uses `form app`.
+
 ## 3. Sort
+
+### What is worth storing
+
+The databases are for looking things up again, not for keeping what happened. Before storing, ask: **in which later work will somebody look this up, and what will they do differently then?** The answer goes into `reuse`. Without an answer it is told in the brief, or not at all.
+
+| Store | Do not store, only tell in the brief |
+|---|---|
+| a way of working with its steps, limits and proof | news, releases, prices, single versions |
+| a lasting ability or limit of something in daily use | one attack, one leak, one hijacked package |
+| a tool, skill or app with its verdict | what was searched, read or checked on the way |
+| a source that proved right | the same rule again with another example |
+
+- **A danger is stored only as the protection behind it,** and only when no entry says it yet. When one does, the danger is another proof: improve that entry or leave it.
+- **Short, but complete.** The entry keeps every number with its scale, every condition, the steps, the limits and the source, and leaves out background, how it was found and everything that the source tells as well. Whoever reads only the entry must be able to act on it.
+- The program refuses text that is too long and text that tells an event. It never cuts by itself. Rewrite the sentence, and do not drop a condition to fit.
+- **One subject, one entry.** Look with `find` first, and improve the entry that exists. When several say nearly the same, merge them (step 5).
+- The full review of a tool is for the conversation. Only its card is stored.
 
 For each find: is it real, properly made, useful for us, and better than what we have? If fifty are bad, reject fifty. If eight are good, keep eight. Never lower the bar to have something to show.
 
 - **A practice, pattern, standard or finding** goes to `knowledge`.
-- **A tool, service, prompt or file that could be used, and every single skill,** goes to `projects`, with a full review. Rejected ones get a short card, so they are not searched again.
+- **A tool, service, app, prompt or file that could be used, and every single skill,** goes to `projects`, with a full review. Rejected ones get a short card, so they are not searched again.
 - A practice names the projects that do it. A tool that rests on an idea needs that idea in `knowledge`.
 
 ## 4. Verify
@@ -64,7 +114,7 @@ An unconfirmed finding is saved as experimental, in a few sentences. It moves up
 
 **Projects:** clone for reading only, outside the work folder:
 `GIT_LFS_SKIP_SMUDGE=1 git -c core.hooksPath=/dev/null -c core.symlinks=false clone --depth 1 --no-recurse-submodules https://github.com/OWNER/NAME FOLDER`
-Then `scan`, read the code yourself, fill in `form code`, `service` or `method`, and pass `judge`. A single skill is scanned with its own folder, `scan FOLDER OWNER/NAME PATH`, and gets `form skill`. Read prompts, skills and instruction files completely: a hidden order to an AI is as dangerous as hidden code.
+Then `scan`, read the code yourself, fill in `form code`, `service`, `app` or `method`, and pass `judge`. A single skill is scanned with its own folder, `scan FOLDER OWNER/NAME PATH`, and gets `form skill`. Read prompts, skills and instruction files completely: a hidden order to an AI is as dangerous as hidden code.
 
 - "done" only for what you opened. Otherwise "could not check".
 - An article that repeats the makers' numbers is not a test. Say who measured, on what, with which model.
@@ -97,6 +147,6 @@ When a proven entry is clearly better than what is in use, or fills a gap, save 
 
 ## 7. Finish
 
-Store after each finished entry, not only at the end. Look back at the last change of Helios: is this result better because of it? Say it under `last_change`. When it is worse or shows no gain twice, propose to take the change back. Then record the run: `form night`, `save night FILE known.txt`, and store it in `nights` under its date. It is refused when one of the four kinds was not searched, or when the leaders of the domain are not stored.
+Store after each finished entry, not only at the end. Look back at the last change of Helios: is this result better because of it? Say it under `last_change`. When it is worse or shows no gain twice, propose to take the change back. Then record the run: `form night`, `save night FILE known.txt`, and store it in `nights` under its date. It is refused when one of the five kinds was not searched, when the library was passed over without a reason, or when the leaders of the domain are not stored.
 
 Report in a few lines: what was kept, replaced and rejected and why, any danger, any new upgrade, what could not be checked, and how many searches and pages were used. The full story belongs in the brief.

@@ -3,13 +3,13 @@ from datetime import date
 from pathlib import Path
 import pytest
 sys.path.insert(0, str(Path(__file__).parent)); sys.path.insert(0, str(Path(__file__).parents[1]))
-from helios import base as b, guard as g, keep, __main__ as cli
-from test_guard import EFFECT, MAKER, card, wrap
+from helios import base as b, guard as g, keep, library, __main__ as cli
+from test_guard import APP, EFFECT, MAKER, card, wrap
 DAY = date(2001, 1, 20)
 
 def know(**k):
     r = {"title": "Check quotes with code", "topic": "reliability", "kind": "practice", "what": "Every quote an AI gives is searched for in the source by a small program.",
-         "why_it_works": "A program cannot be talked into seeing a quote.", "how_to_use": ["search the exact words in the source"], "limits": ["does not prove the meaning"],
+         "why_it_works": "A program cannot be talked into seeing a quote.", "reuse": "Looked up before any text with quotes is written, to add the search.", "how_to_use": ["search the exact words in the source"], "limits": ["does not prove the meaning"],
          "source": "https://paper.example.org/1", "published": "2001-01-10", "own_places": ["paper.example.org"], "evidence": [
             {"says": "invented quotes are common", "quote": "many quotes were invented", "url": "https://blog.example.com/a", "who": "ann", "kind": "independent", "setup": ""}],
          "used_by": [], **{"effect": EFFECT(quality="better"), "applies_to": "any model"}, "state": "tested", "projects": [], "replaces": [], "changed": "", "would_change": "a counter example", **MAKER}
@@ -29,7 +29,9 @@ def told(**k): return item(**dict({"source": "https://github.com/x/y", "stored":
 NEW = "A second group has published a much larger test."
 DO = {"what": "Search every quote with the small program.", "takes": "ten minutes", "gain": "No invented quote gets through.", "until": "", "rests_on": ["Check quotes with code"]}
 CHANGE = {"effect": "better", "seen": "the run found two things that the last one missed"}
-def news(**k): return dict({"date": "2001-01-20", "title": "Quotes and tools", "summary": "One useful finding this week, and nothing else that changes our work.", "news": [item()], "research": [], "projects": [], "nothing": {"research": WHY, "skills": WHY, "projects": WHY}, "alerts": [], "footnotes": [], "learn": "", "changes": [], "do": [DO], "dangers": [], "terms": []}, **k)
+def news(**k):
+    n = dict({"date": "2001-01-20", "title": "Quotes and tools", "summary": "One useful finding this week, and nothing else that changes our work.", "news": [item()], "research": [], "projects": [], "alerts": [], "footnotes": [], "learn": "", "changes": [], "do": [DO], "dangers": [], "terms": []}, **k)
+    return {"empty": [p for p in b.SECTIONS if not n.get(p)], **n}
 def up(**k):
     return dict({"title": "Check quotes in reviews", "based_on": ["Check quotes with code"], "part": "Main assistant", "now": "quotes are trusted", "after": "quotes are searched", "why": "it removes invented quotes",
                  "steps": ["add the search step"], "effort": "hours", "risk": "small", "undo": "remove the step", "measure": "count invented quotes", "effect": EFFECT(quality="better"), "applies_to": "any model", "state": "recommended", "reason": ""}, **k)
@@ -81,16 +83,18 @@ def test_replaced_knowledge_is_marked():
 def test_the_brief_is_tied_to_the_databases():
     k, p, c, w = full(); d = db(k, p, c, w)
     assert b.brief(news(), d, DAY)
-    for change, text in ((dict(stored=[]), "store it"), (dict(stored=["not there"]), "store it"), (dict(published="2000-12-01"), "not news"), (dict(published="2001-01-25"), "real date"),
+    for change, text in ((dict(stored=["not there"]), "store it"), (dict(published="2000-12-01"), "not news"), (dict(published="2001-01-25"), "real date"),
                          (dict(label="unproven"), "footnotes"), (dict(source="x"), "https"), (dict(for_us=""), "for_us"), (dict(action="ignore"), "action")):
         no(lambda: b.brief(news(news=[item(**change)]), d, DAY), text)
     old = b.brief(news(date="2001-01-17"), d, DAY); no(lambda: b.brief(news(), db(k, p, c, w, old), DAY), "earlier brief")
-    no(lambda: b.brief(news(footnotes=[{"text": "x" * 700, "source": "https://a.example.com", "stored": ["x/y"]}]), d, DAY), "few sentences")
-    no(lambda: b.brief(news(footnotes=[{"text": "An early result that may matter later.", "source": "https://a.example.com", "stored": ["nope"]}]), d, DAY), "database first")
+    no(lambda: b.brief(news(footnotes=[{"text": "x" * 700, "source": "https://a.example.com", "stored": ["x/y"]}]), d, DAY), "one or two sentences")
+    assert b.brief(news(news=[item(stored=[])]), d, DAY)["news"] and b.brief(news(footnotes=[{"text": "An early result that may matter later.", "source": "https://a.example.com"}]), d, DAY)      # news and early signs need no entry
+    no(lambda: b.brief(news(research=[item(**OTHER_STORY, source="https://paper.example.org/2", stored=[])]), d, DAY), "store it")
 
 def test_a_brief_has_news_research_and_projects():
     k, p, c, w = full(); d = db(k, p, c, w)
-    for part in b.SECTIONS: no(lambda: b.brief(news(**{"news": [], "nothing": {x: WHY for x in b.SECTIONS if x != part}}), d, DAY), f"{part}: empty")
+    for part in list(b.SECTIONS)[1:]: no(lambda: b.brief(news(empty=[x for x in list(b.SECTIONS)[1:] if x != part]), d, DAY), "empty: name exactly")
+    no(lambda: b.brief(news(empty=list(b.SECTIONS)), d, DAY), "empty: name exactly"); assert "Searched, nothing good enough: research and papers, skills" in keep.readable(wrap(k, p, c, w, b.brief(news(), d, DAY)))
     old = dict(published="1999-01-01"); assert b.brief(news(research=[item(**old, **OTHER_STORY, source="https://paper.example.org/2")], projects=[told(**old)]), d, DAY)["projects"][0]["verdict"] == "WORTH IT"
     no(lambda: b.brief(news(research=[told()]), d, DAY), "research.1: store it in the knowledge"); no(lambda: b.brief(news(projects=[item()]), d, DAY), "projects.1: store it in the projects")
 
@@ -105,7 +109,7 @@ def test_alerts_are_short_and_still_valid():
         no(lambda: b.brief(news(alerts=[dict(a, **change)]), d, DAY), text)
 
 def test_a_run_covers_every_kind_and_the_leaders():
-    data = full(); d = db(*data); r = {"night": "2001-01-20", "area": "reliability", "leading": ["x/y", "w/z", "Check quotes with code"], "searches": {"news": ["news of the week"], "research": ["papers on quotes"], "skills": ["skills by their makers"], "projects": ["most used tools"]}, "last_change": CHANGE}
+    data = full(); d = db(*data); r = {"night": "2001-01-20", "area": "reliability", "leading": ["x/y", "w/z", "Check quotes with code"], "searches": {"news": ["news of the week"], "research": ["papers on quotes"], "skills": ["skills by their makers"], "apps": ["apps that people rely on"], "projects": ["most used tools"]}, "last_change": CHANGE}
     done = b.night(r, d, DAY); assert "projects: most used tools" in b.overview(wrap(*data, done))
     for part in b.SECTIONS: no(lambda: b.night(dict(r, searches=dict(r["searches"], **{part: []})), d, DAY), f"searches.{part}")
     no(lambda: b.night(dict(r, leading=["x/y"]), d, DAY), "at least three"); no(lambda: b.night(dict(r, leading=["x/y", "w/z", "famous/one"]), d, DAY), "in no database"); no(lambda: b.night(dict(r, night="x"), d, DAY), "night and area")
@@ -216,7 +220,7 @@ def test_the_local_copy_is_complete(tmp_path, monkeypatch, capsys):
     con = sqlite3.connect("home/helios.db"); one = lambda q: con.execute(q).fetchone()[0]
     assert (one("select count(*) from items"), one("select count(*) from projects"), one("select count(*) from originals")) == (2, 2, 6) and one("select part from items where headline like '%Notes%' and part='projects'") == "projects"
     back = [json.loads(j) for (j,) in con.execute("select json from originals")]; assert b.overview(wrap(*back)) == b.overview(text)
-    shown = Path("home/briefs.txt").read_text(); assert "RESEARCH" not in shown and "Why it matters" in shown and "A new way to check quotes" in shown
+    shown = Path("home/briefs.txt").read_text(); assert "\nRESEARCH" not in shown and "For us, use" in shown and "A new way to check quotes" in shown
     capsys.readouterr(); assert cli.run(["retire", "r.json", "db.txt", "out"]) == 0; said = capsys.readouterr().out; assert said.index("Store lesson.json") < said.index("delete") and Path("out/lesson.json").exists()
     with pytest.raises(SystemExit): sys.exit(cli.run(["save", "lesson", "r.json", "db.txt"]))
 
@@ -268,12 +272,12 @@ def test_the_brief_opens_with_what_to_do_to_decide_and_to_avoid():
     assert b.brief(news(do=[dict(DO, rests_on=["https://a.example.com/offer"])], alerts=[a]), d, DAY)["do"][0]["until"] == "2001-01-31" and b.brief(news(do=[dict(DO, until="2001-01-25")]), d, DAY)["do"][0]["until"] == "2001-01-25" and b.brief(news(do=[dict(DO, rests_on=["x/y"])]), d, DAY)
     for bad in (["w/z"], ["Early idea"], [], ["https://a.example.com/offer"]): no(lambda: b.brief(news(do=[dict(DO, rests_on=bad)]), d, DAY), "rests_on")
     no(lambda: b.brief(news(do=[]), d, DAY), "do: name what"); no(lambda: b.brief(news(do=[DO] * 4), d, DAY), "three things"); no(lambda: b.brief(news(do=[dict(DO, takes="")]), d, DAY), "takes"); no(lambda: b.brief(news(do=[dict(DO, until="soon")]), d, DAY), "until must be")
-    assert b.brief(news(do=[], nothing={"research": WHY, "skills": WHY, "projects": WHY, "do": WHY}), d, DAY)["nothing"]["do"] == WHY
+    assert b.brief(news(do=[], nothing={"do": WHY}), d, DAY)["nothing"]["do"] == WHY
     x = {"headline": "A false copy of a tool", "text": "A copy of a known tool steals passwords when it starts.", "do": "Take the tool from its own page only.", "source": "https://s.example.com/1", "published": "2001-01-12", "from": "a security team", "stored": ["x/y"], "new": ""}
-    n = b.brief(news(dangers=[x]), d, DAY); text = wrap(k, p, c, w, u, n); assert n["dangers"] == [x] and "A false copy of a tool" in b.overview(text) and "A false copy" in b.find(text, ["false"])
+    n = b.brief(news(dangers=[x]), d, DAY); text = wrap(k, p, c, w, u, n); assert n["dangers"] == [dict(x, stored=[])] and "A false copy of a tool" in b.overview(text) and "A false copy" in b.find(text, ["false"])
     shown = keep.readable(text); assert shown.index("DO THIS") < shown.index("DANGER") < shown.index("NEWS") and "steals passwords" in shown
     for change in (dict(do=""), dict(source="x"), dict({"from": ""}), dict(published="2001-02-01"), dict(text="x" * 501)): no(lambda: b.brief(news(dangers=[dict(x, **change)]), d, DAY), "dangers.1")
-    no(lambda: b.brief(news(dangers=[dict(x, stored=["no/no"])]), d, DAY), "database first"); no(lambda: b.brief(news(dangers=[dict(x, source="https://paper.example.org/1")]), d, DAY), "already used"); no(lambda: b.brief(news(date="2001-01-21", dangers=[x]), b.read(text), DAY), "dangers.1: this source was already in an earlier brief")
+    assert b.brief(news(dangers=[dict(x, stored=["no/no"])], do=[dict(DO, rests_on=[x["source"]])]), d, DAY); no(lambda: b.brief(news(dangers=[dict(x, source="https://paper.example.org/1")]), d, DAY), "already used"); no(lambda: b.brief(news(date="2001-01-21", dangers=[x]), b.read(text), DAY), "dangers.1: this source was already in an earlier brief")
     no(lambda: b.brief(news(alerts=[dict(a, kind="security")]), d, DAY), "from the list")
 
 def test_the_brief_explains_its_words():
@@ -283,7 +287,7 @@ def test_the_brief_explains_its_words():
     n = b.brief(news(news=[hard], terms=terms), d, DAY); assert n["terms"] == terms and "WORDS EXPLAINED" in keep.readable(wrap(*full(), n)); no(lambda: b.brief(news(news=[hard], terms=[dict(terms[0], meaning="")]), d, DAY), "explain 'mcp'")
 
 def test_the_start_is_short_and_says_when_something_is_missing():
-    k, p, c, w = full(); n = b.brief(news(), db(k, p, c, w), DAY); r = b.night({"night": "2001-01-20", "area": "reliability", "leading": ["x/y", "w/z", "Check quotes with code"], "searches": {"news": ["news of the week"], "research": ["papers on quotes"], "skills": ["skills by their makers"], "projects": ["most used tools"]}, "last_change": CHANGE}, db(k, p, c, w), DAY)
+    k, p, c, w = full(); n = b.brief(news(), db(k, p, c, w), DAY); r = b.night({"night": "2001-01-20", "area": "reliability", "leading": ["x/y", "w/z", "Check quotes with code"], "searches": {"news": ["news of the week"], "research": ["papers on quotes"], "skills": ["skills by their makers"], "apps": ["apps that people rely on"], "projects": ["most used tools"]}, "last_change": CHANGE}, db(k, p, c, w), DAY)
     view = b.overview(wrap(k, p, c, w, n, r)); assert "INCOMPLETE" not in view and "limit:" not in view and "+ works" not in view and "limit:" in b.domain(wrap(k, p, c, w), "reliability") and "+ works" in b.domain(wrap(k, p, c, w), "ai-memory") and "x/y" not in b.domain(wrap(k, p, c, w), "reliability")
     for missing_ in ((p, c, n, r), (k, p, n, r), (k, p, c, r), (k, p, c, n)): assert b.overview(wrap(*missing_)).startswith("INCOMPLETE")
     assert "1 yes, 2 no\nnothing" in view
@@ -384,3 +388,83 @@ def test_the_page_shows_every_part_of_a_brief():
     if page.exists():
         text = page.read_text(encoding="utf-8"); parts = text.split("PARTS={")[1].split("}")[0]
         assert [x.split(":")[0] for x in parts.split(",")] == list(b.SECTIONS) and all(f".{x}{{background" in text for x in b.SECTIONS) and all(f"{x}:" in text.split("const ORIGIN={")[1].split("};")[0] for x in g.ORIGINS)
+
+def one_app(name="Linkbox", reach="well known", **k): return card(name, k.pop("decision", "WAITING"), kind="app", app=dict(APP, reach=reach, **k))
+def test_apps_have_their_own_part():
+    d = db(*full(), one_app(), one_skill()); two = dict(headline="A drawer that every computer can open", what="One folder appears on each machine, and changes travel between them without any setup.", source="https://linkbox.example.org/x", stored=["Linkbox"])
+    n = b.brief(news(apps=[item(**two)]), d, DAY); assert n["apps"][0]["free"] == APP["free"]["plan"] and n["apps"][0]["reach"] == "well known" and "Free: " + APP["free"]["plan"] in keep.readable(wrap(*full(), n))
+    no(lambda: b.brief(news(projects=[item(**two)]), d, DAY), "belongs under apps"); no(lambda: b.brief(news(apps=[item(**dict(two, stored=["x/kit/check-quotes"]))]), d, DAY), "belongs under skills")
+def test_the_start_names_apps_and_old_free_plans():
+    k, p, c, w = full(); view = b.overview(wrap(k, p, c, w, one_app()), DAY); assert "APPS AND SERVICES: 1 are known. daily tool: none; well known: Linkbox; upcoming: none" in view and "look again" not in view
+    old = one_app(free=dict(APP["free"], checked="2000-10-01")); assert "look again: Linkbox" in b.overview(wrap(k, p, c, w, old), DAY); assert "look again" not in b.overview(wrap(k, p, c, w, one_app(decision="PASSED", free=dict(APP["free"], checked="2000-10-01"))), DAY)
+    kit = b.kit(wrap(k, p, c, w, one_app(decision="WORTH IT")), "agent"); assert "Linkbox" in kit.split("APPS AND SERVICES")[1].split("TOOLS")[0] and "free: " + APP["free"]["plan"] in g.show(one_app())
+def test_the_local_file_holds_apps_and_sources(tmp_path):
+    import sqlite3
+    keep.local(wrap(*full(), one_app(), site()), tmp_path / "h.db"); q = sqlite3.connect(tmp_path / "h.db").execute
+    assert q("select tool, free_plan from apps").fetchall() == [("Linkbox", APP["free"]["plan"])] and q("select title, state from sources").fetchall() == [("Lab notes", "trusted")]
+
+HIT = {"says": "the tool needs four seconds", "page": "https://lab.example.org/a", "result": "right", "compared_with": "https://other.example.com/a", "who": "ann", "because": ""}
+HIT2 = dict(HIT, says="the second tool needs nine seconds", page="https://lab.example.org/b")
+def raw(**k): return {**dict(title="Lab notes", link="https://lab.example.org", kind="tester", topics=["evaluation", "coding"], good_for="measured times of many tools", not_for="opinions about people", how="open the list of new tests first", changes_every=7, last_read="2001-01-18", newest="test number nine", checks=[HIT, HIT2], pages=[{"url": "https://lab.example.org/list", "holds": "the list of all tests"}], dropped="", **MAKER), **k}
+def site(*before, **k): return library.source(raw(**k), db(*before), DAY)
+def test_a_source_has_to_prove_itself():
+    assert site()["state"] == "trusted" and site(checks=[HIT])["state"] == "on trial" and site(checks=[HIT, dict(HIT, says="it also needs five megabytes")])["state"] == "on trial"      # two claims on one page are one page
+    assert site(checks=[HIT, HIT2, dict(HIT, says="a third thing", result="open", compared_with="")])["state"] == "trusted"
+    bad = dict(HIT, says="the moon is near", page="https://lab.example.org/c", result="wrong"); assert site(checks=[HIT, HIT2, bad])["state"] == "on trial" and site(checks=[HIT, bad])["state"] == "dropped" and site(dropped="It was sold to an advertiser.")["state"] == "dropped"
+    assert site(kind="directory")["state"] == "names only" and site(kind="official", checks=[])["state"] == "trusted" and site(kind="official", checks=[], pages=[])["state"] == "on trial"
+    for change, text in ((dict(title=""), "title"), (dict(link="x"), "link:"), (dict(kind="blog"), "kind"), (dict(topics=["x"]), "topics"), (dict(topics=[]), "topics"), (dict(changes_every=0), "changes_every"), (dict(changes_every=True), "changes_every"), (dict(last_read="2001-02-01"), "last_read"), (dict(last_read="2001-01"), "last_read"), (dict(good_for=""), "good_for"), (dict(maker={}), "maker"),
+                         (dict(checks=[dict(HIT, page="https://a.example.com")]), "checks.1"), (dict(checks=[dict(HIT, compared_with="https://lab.example.org/z")]), "outside this source"), (dict(checks=[dict(HIT, who="")]), "who wrote it"), (dict(pages=[{"url": "https://a.example.com", "holds": "something else"}]), "pages.1"), (dict(dropped="bad"), "dropped")):
+        no(lambda: site(**change), text)
+def test_a_source_never_forgets():
+    one = site(checks=[HIT, dict(HIT2, result="wrong")], pages=[{"url": "https://lab.example.org/list", "holds": "the list of all tests"}]); two = site(one, checks=[dict(HIT, says="one more claim", page="https://lab.example.org/d")], pages=[{"url": "https://lab.example.org/new", "holds": "only the new tests"}])
+    assert len(two["checks"]) == 3 and any(c["result"] == "wrong" for c in two["checks"]) and len(two["pages"]) == 2 and two["state"] == "on trial"
+    no(lambda: site(one, checks=[HIT2]), "wrong before"); assert site(one, checks=[dict(HIT2, because="We had read the wrong line of the table.")])["state"] == "trusted"
+    no(lambda: site(one, title="Another name"), "already in the library")
+def test_pages_that_were_read_are_known():
+    k, p, c, w = full(); s = site(); text = wrap(k, p, c, w, s, one_app()); ask = lambda u, day=DAY, t=text: library.seen(t, [u], day)
+    assert ask("https://paper.example.org/1#top").startswith("READ") and "Check quotes with code" in ask("https://www.paper.example.org/1/") and "invented quotes are common" in ask("https://blog.example.com/a") and ask("https://nobody.example.com").startswith("NEW")
+    assert ask("https://lab.example.org/list").startswith("READ") and "Lab notes, trusted" in ask("https://lab.example.org/other") and ask("https://lab.example.org/other").startswith("NEW") and ask("https://lab.example.org/list", date(2001, 2, 20)).startswith("AGAIN")
+    assert "dropped. It was sold" in ask("https://lab.example.org/list", t=wrap(k, site(dropped="It was sold to an advertiser."))) and "Linkbox" in ask(APP["free"]["source"])
+    on_shared = site(link="https://github.com/lab", checks=[], pages=[]); assert library.covers(on_shared, "https://github.com/lab/x") and not library.covers(on_shared, "https://github.com/labs/x") and not library.covers(s, "https://notlab.example.org/x") and library.covers(s, "https://new.lab.example.org/x")
+def test_the_library_says_where_to_look_first():
+    k, p, c, w = full(); s = site(); text = wrap(k, p, c, w, s, site(title="Big list", link="https://list.example.org", kind="directory", checks=[], pages=[]), site(title="Old page", link="https://old.example.org", checks=[], pages=[], dropped="It copies the makers without saying so."))
+    view = library.sources(text, ["coding"], DAY); assert view.index("Lab notes: trusted") < view.index("FOR NAMES ONLY") < view.index("Big list") < view.index("DO NOT USE") < view.index("Old page") and "nothing new expected yet" in view and "read it again" in library.sources(text, [], date(2001, 1, 25)) and "Lab notes: trusted" not in library.sources(text, ["security"], DAY)
+    assert "LIBRARY: 2 sources, 1 trusted" in b.overview(text, DAY) and "reading again: none" in b.overview(text, DAY) and "reading again: Big list, Lab notes" in b.overview(text, date(2001, 1, 30)).replace("Lab notes, Big list", "Big list, Lab notes")
+    twice = b.knowledge(know(title="Second", source="https://paper.example.org/2", published="2001-01-11"), db(), DAY); assert "paper.example.org (2)" in library.sources(wrap(k, twice), [], DAY) and "paper.example.org (2)" not in library.sources(wrap(k, twice, site(link="https://paper.example.org", checks=[], pages=[])), [], DAY).split("USED OFTEN")[-1]
+    assert "USED OFTEN" not in library.sources(wrap(k, one_app()), [], DAY)
+    assert "nothing for this yet" in library.sources(wrap(p), [], DAY)
+def test_a_run_starts_in_the_library():
+    data = (*full(), site()); d = db(*data); r = {"night": "2001-01-20", "area": "reliability", "leading": ["x/y", "w/z", "Check quotes with code"], "searches": {x: ["what people say"] for x in b.SECTIONS}, "last_change": CHANGE}
+    no(lambda: b.night(r, d, DAY), "library: name"); no(lambda: b.night(dict(r, library=["No such page"]), d, DAY), "not in the library"); assert b.night(dict(r, library=["Lab notes"]), d, DAY)["library"] == ["Lab notes"] and b.night(dict(r, library_unused="None of them writes about this domain."), d, DAY) and b.night(r, db(*full()), DAY)
+def test_the_library_on_the_command_line(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path); Path("known.txt").write_text(wrap(*full())); Path("s.json").write_text(json.dumps(raw())); assert cli.run(["save", "source", "s.json", "known.txt"]) == 0 and "collection knowledge" in capsys.readouterr().out and json.loads(Path("s.json").read_text())["state"] == "trusted"
+    assert cli.run(["seen", "known.txt", "https://nobody.example.com"]) == 0 and cli.run(["sources", "known.txt", "coding"]) == 0 and cli.run(["form", "app"]) == 0 and cli.run(["form", "source"]) == 0 and "NEW" in capsys.readouterr().out
+def test_the_page_knows_apps_and_sources():
+    page = Path(__file__).parents[1] / "page/index.html"
+    if page.exists():
+        text = page.read_text(encoding="utf-8"); inside = lambda name: text.split(f"const {name}={{")[1].split("};")[0]
+        assert all(f'"{x}":' in inside("REACH") or f"{x}:" in inside("REACH") for x in g.REACH) and all(f'"{x}":' in inside("TRUST") or f"{x}:" in inside("TRUST") for x in library.STATES)
+
+def test_only_what_is_used_again_is_stored():
+    assert b.knowledge(know(), db(), DAY)["reuse"].startswith("Looked up")
+    for change, text in ((dict(reuse=""), "it is no knowledge"), (dict(reuse="useful"), "it is no knowledge"), (dict(what="On 12 March a group broke into a known package and took the passwords of its users."), "tells an event"), (dict(title="Package broken into on March 12"), "tells an event"), (dict(what="Since version 2.1.354 the program starts with another level than it did before."), "tells an event"),
+                         (dict(what="x" * 351), "at most 350"), (dict(why_it_works="x" * 201), "at most 200"), (dict(how_to_use=["do this one step"] * 6), "at most 5"), (dict(how_to_use=["x" * 141]), "how_to_use.1"), (dict(limits=["not for this case"] * 4), "at most 3"), (dict(limits=["x" * 141]), "limits.1"),
+                         (dict(evidence=[*know()["evidence"], OTHER, OTHER, OTHER]), "at most three"), (dict(evidence=[dict(OTHER, says="x" * 201)]), "evidence.1.says"), (dict(evidence=[dict(OTHER, quote="x" * 151)]), "evidence.1.quote")): no(lambda: b.knowledge(know(**change), db(), DAY), text)
+    assert b.knowledge(know(what="It may happen that a program reads a quote in a wrong way, so search it."), db(), DAY)
+def test_a_brief_is_read_in_one_sitting():
+    d = db(*full()); n = b.brief(news(), d, DAY); assert 30 < b.length(n) < 120
+    for change in (dict(headline="x" * 91), dict(what="x" * 261), dict(for_us="x" * 151)): no(lambda: b.brief(news(news=[item(**change)]), d, DAY), "news.1." + next(iter(change)))
+    for change, text in ((dict(summary="x " * 200), "summary"), (dict(learn="x " * 160), "learn")): no(lambda: b.brief(news(**change), d, DAY), text)
+    many = [item(source=f"https://a.example.com/{i}", headline=f"Story number {i}", what=" ".join(f"w{i}q{x}" for x in range(38))) for i in range(9)]
+    no(lambda: b.brief(news(news=many), d, DAY), "at most 400"); assert b.brief(news(news=many[:4]), d, DAY) and "matters" not in n["news"][0]
+    x = {"headline": "A false copy of a tool", "text": "x" * 261, "do": "Take the tool from its own page only.", "source": "https://s.example.com/1", "published": "2001-01-12", "from": "a security team"}
+    no(lambda: b.brief(news(dangers=[x]), d, DAY), "at most 260"); no(lambda: b.brief(news(dangers=[dict(x, text="A copy of a known tool steals passwords.", do="x" * 171)]), d, DAY), "at most 170")
+def test_old_briefs_shrink_and_still_stop_repetitions(tmp_path, monkeypatch, capsys):
+    a = {"kind": "offer", "text": "Twice the usage for a short time.", "until": "2001-01-31", "source": "https://a.example.com/offer", "from": "a company"}
+    x = {"headline": "A false copy of a tool", "text": "A copy of a known tool steals passwords when it starts.", "do": "Take the tool from its own page only.", "source": "https://s.example.com/1", "published": "2001-01-12", "from": "a security team"}
+    data = full(); old = b.brief(news(date="2001-01-17", alerts=[a], dangers=[x]), db(*data), DAY); late = b.brief(news(date="2001-01-18", news=[], projects=[told()], do=[], nothing={"do": WHY}), db(*data, old), DAY)
+    out, gone = b.shrink(b.read(wrap(*data, old, late)), DAY); short = out["2001-01-17"]; assert list(out) == ["2001-01-17"] and gone == [] and "what" not in short["news"][0] and "text" not in short["dangers"][0] and short["learn"] == "" and len(json.dumps(short)) < len(json.dumps(old)) * .8
+    text = wrap(*data, short, late); d = b.read(text); assert not d["broken"] and b.deadlines(d, DAY) and b.shrink(d, DAY)[0] == {} and "A new way to check quotes" in keep.readable(text) and "A false copy" in b.kit(text, "agent") and "A false copy" in b.overview(text) and keep.local(text, tmp_path / "h.db")["briefs"] == 2
+    no(lambda: b.brief(news(), d, DAY), "already in an earlier brief"); no(lambda: b.brief(news(news=[], dangers=[x]), d, DAY), "already in an earlier brief"); no(lambda: b.brief(news(news=[], alerts=[a]), d, DAY), "already sent")
+    runs = [g.sealed({"entry": "night", "night": f"2001-01-{n:02d}", "area": "x", "searches": {}, "leading": [], "library": []}) for n in range(1, 10)]; assert b.shrink(db(*runs), DAY)[1] == ["2001-01-02", "2001-01-01"]
+    monkeypatch.chdir(tmp_path); Path("known.txt").write_text(wrap(*data, old, late, *runs)); assert cli.run(["shrink", "known.txt", "out"]) == 0 and Path("out/brief-2001-01-17.json").exists() and "delete nights/2001-01-01" in capsys.readouterr().out

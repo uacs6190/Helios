@@ -126,12 +126,34 @@ SKILL_CHECKS = {
 ORIGINS = {                                          # where a skill comes from. This is no proof that it works
     "official": "made by the company or project whose product or format it is about", "professional": "published by a team or expert for the work they are known for",
     "independent": "by anyone else"}
-CHECKS = {"code": CODE_CHECKS, "service": SERVICE_CHECKS, "method": METHOD_CHECKS, "skill": SKILL_CHECKS}
-VITAL = {"code": ("identity", "install", "downloads", "hidden", "reach", "data_leaving", "agent_risk", "known_bad", "independent_proof", "craft"),
+APP_CHECKS = {
+    "identity": "Is this the real maker and the real address, and not a look-alike or a reseller?",
+    "owner": "Who is behind it, since when, and who paid for it so far?",
+    "money": "How does it earn money, and why is a part free?",
+    "free_plan": "What exactly stays free, for how long, and what are the limits? Read it on the maker's own page",
+    "data_use": "Who sees the data, where is it kept, and is it used for training or sold?",
+    "access": "What may it reach on the computer, in the network and in connected accounts?",
+    "known_bad": "Known break-ins, weaknesses and outages, and how the maker dealt with them",
+    "install": "What is installed or signed up for? Card, phone, administrator rights?",
+    "independent_proof": "Who without ties to the maker tested it or uses it every day, and says so?",
+    "used_by": "How many developers rely on it? A survey or known teams, never the maker's own count",
+    "complaints": "What do people complain about, and why do they leave?",
+    "windows": "On which systems does it run, and how hard is the first start?",
+    "upkeep": "How likely is it to be sold, closed or put behind a price?",
+    "replaces": "What do people do without it, and which open or built-in way does the same?",
+    "exit": "How can one leave again, and take the data along?"}
+REACH = {                                            # how much developers rely on an app, and what has to show it
+    "daily tool": "most developers of a field use it nearly every day", "well known": "a common choice, but many do without it", "upcoming": "young and growing, and known people already rely on it"}
+UPCOMING = 4                                         # years after its start in which an app can still be called upcoming
+FREE_AGAIN = 90                                      # days after which a free plan has to be looked up again
+SORTS = {"skill": "skills", "app": "apps"}           # cards that are kept apart from ordinary projects, and their part of the brief
+CHECKS = {"app": APP_CHECKS, "code": CODE_CHECKS, "service": SERVICE_CHECKS, "method": METHOD_CHECKS, "skill": SKILL_CHECKS}
+VITAL = {"app": ("identity", "free_plan", "data_use", "access", "known_bad", "independent_proof"),
+         "code": ("identity", "install", "downloads", "hidden", "reach", "data_leaving", "agent_risk", "known_bad", "independent_proof", "craft"),
          "service": ("identity", "data_use", "limits", "terms", "independent_proof"),
          "method": ("identity", "hidden_text", "works_now", "independent_proof"),
          "skill": ("identity", "hidden_text", "scripts", "reach", "trigger", "content", "works_now", "independent_proof")}
-DANGER_CHECKS = {"code": VITAL["code"][:-2], "service": ("identity", "data_use", "terms"), "method": ("identity", "hidden_text"),
+DANGER_CHECKS = {"app": ("identity", "data_use", "access", "known_bad"), "code": VITAL["code"][:-2], "service": ("identity", "data_use", "terms"), "method": ("identity", "hidden_text"),
                  "skill": ("identity", "hidden_text", "scripts", "reach")}
 # The maker of a model may explain how it works. That is official guidance, but no proof of a measured gain.
 OFFICIAL = ("anthropic.com", "claude.com", "openai.com", "ai.google.dev", "learn.microsoft.com", "modelcontextprotocol.io", "nist.gov", "owasp.org")
@@ -288,9 +310,55 @@ MADE_BY = {"maker": {"name": "person, team or company", "kind": ", ".join(MAKERS
 CARD.update(MADE_BY)
 
 
+APP = {"free": {"plan": "what stays free, in plain words", "limits": "what the free plan does not allow", "card": "yes, no or unknown: is a payment card needed?", "source": "https page of the maker that says so", "checked": "YYYY-MM-DD"},
+       "reach": " or ".join(REACH), "reach_proof": [{"who": "a survey, a known team or an expert without ties to the maker", "says": "what it shows", "url": "https"}],
+       "started": "YYYY or YYYY-MM", "without_it": "what people do instead", "runs_on": "Windows, Mac, Linux, phone, browser"}
+
+
+def app_problems(record, today):
+    """An app needs a free plan that was looked up, and proof from outsiders that people rely on it."""
+    a, wrong = record.get("app") if isinstance(record.get("app"), dict) else {}, []
+    free = a.get("free") if isinstance(a.get("free"), dict) else {}
+    if not said(free.get("plan"), 15) or not said(free.get("limits"), 5) or free.get("card") not in ("yes", "no", "unknown") or not link(free.get("source")):
+        wrong.append("app.free: needs plan, limits, card (yes, no or unknown) and the page of the maker. Without a free plan it is no find for this part. A trial that ends is not a free plan")
+    try:
+        looked = date.fromisoformat(str(free.get("checked")))
+    except ValueError:
+        looked = None
+    if not looked or not today - timedelta(days=FREE_AGAIN) <= looked <= today:
+        wrong.append(f"app.free.checked: the day on which the free plan was read, at most {FREE_AGAIN} days ago")
+    started = re.fullmatch(r"(\d{4})(-\d{2})?", str(a.get("started")))
+    if not started or int(started[1]) > today.year:
+        wrong.append("app.started: the year in which it became available")
+    if not said(a.get("without_it"), 10) or not said(a.get("runs_on"), 3):
+        wrong.append("app: needs without_it and runs_on")
+    fake, proof = {"tool": str(record.get("tool")), "link": record.get("link"), "own_places": record.get("own_places") or []}, {}
+    for number, p in enumerate(a.get("reach_proof") if isinstance(a.get("reach_proof"), list) else [], 1):
+        if not isinstance(p, dict) or not said(p.get("who"), 2) or not said(p.get("says"), 10) or not link(p.get("url")):
+            wrong.append(f"app.reach_proof.{number}: needs who, says and url")
+        elif link(record.get("link")) and own(p["url"], fake, p["who"]):
+            wrong.append(f"app.reach_proof.{number}: that page belongs to the maker, who cannot vouch for itself")
+        else:
+            proof[p["who"].lower().strip()] = link(p["url"]).hostname
+    need = 2 if a.get("reach") == "daily tool" else 1
+    if a.get("reach") not in REACH:
+        wrong.append("app.reach: must be one of " + ", ".join(REACH))
+    elif len(proof) < need or len(set(proof.values())) < need:
+        wrong.append(f"app.reach: {a['reach']} needs {need} outside {'pages from different places' if need == 2 else 'page'} under reach_proof. Downloads and stars do not count")
+    if a.get("reach") == "upcoming" and started and today.year - int(started[1]) > UPCOMING:
+        wrong.append(f"app.reach: it started in {started[1]}, so it is not upcoming any more")
+    return wrong
+
+
+def app_part(record):
+    a = record["app"]
+    return {"free": {k: words(a["free"][k], 400) for k in APP["free"]}, "reach": a["reach"], "reach_proof": [{k: words(p[k], 300) for k in ("who", "says", "url")} for p in a["reach_proof"]][:6],
+            **{k: words(a[k], 300) for k in ("started", "without_it", "runs_on")}}
+
+
 def template(kind):
     if kind == "card":
-        return {"kind": "skill for one single skill, otherwise empty", "origin": "only for a skill: " + ", ".join(ORIGINS), "tool": "owner/name or product name, for a skill owner/name/skill", "link": "https://...", "area": "one of: " + ", ".join(AREAS), "what": "two or three sentences",
+        return {"kind": "skill for one single skill, app for an app, service or company, otherwise empty", "app": APP, "origin": "only for a skill: " + ", ".join(ORIGINS), "tool": "owner/name or product name, for a skill owner/name/skill", "link": "https://...", "area": "one of: " + ", ".join(AREAS), "what": "two or three sentences",
                 **CARD, "decision": "PASSED or WAITING", "why": "why it was not chosen, or why it is worth a review later", "version": "if known",
                 "again_because": "only for a project that is stored already: what changed", "suggested": "true when the person asked for it, otherwise false", "quick": dict(QUICK)}
     table = CHECKS[kind]
@@ -317,7 +385,9 @@ def template(kind):
         record["scan_answers"] = {"S1": {"answer": "real or harmless", "why": "", "file": "", "quote": "code that shows it, not a comment"}}
     if kind == "skill":
         record.update(tool="owner/name/skill, as the scan names it", origin=" or ".join(f"{k} ({v})" for k, v in ORIGINS.items()))
-    if kind != "code":
+    if kind == "app":
+        record["app"] = APP
+    if kind not in ("code", "app"):
         record["nothing_is_installed"] = True
     return record
 
@@ -420,7 +490,7 @@ def _judge(record, known, found, folder, today):
     today, wrong = today or date.today(), []
     kind = record.get("kind")
     if kind not in VITAL:
-        raise Refused("kind must be code, service, method or skill")
+        raise Refused("kind must be code, service, method, skill or app")
     for key in ("tool", "link", "area", "what", "catch", "reason", "would_change", "against", "against_search"):
         if not said(record.get(key), {"against": 60, "reason": 20, "what": 20}.get(key, 3)):
             wrong.append(f"{key}: missing or too short")
@@ -428,7 +498,7 @@ def _judge(record, known, found, folder, today):
         wrong.append("link: must be an https address")
     if not isinstance(record.get("own_places"), list):
         wrong.append("own_places: must be a list, empty if there are none")
-    wrong += card_problems(record)
+    wrong += card_problems(record, today)
     if record.get("call") not in CALLS:
         wrong.append("call: must be one of " + ", ".join(CALLS))
     wrong += effect_problems(record)
@@ -455,7 +525,7 @@ def _judge(record, known, found, folder, today):
         if record["tool"].lower() != (found["repo"] + ("/" + found["skill"]["name"] if kind == "skill" else "")).lower():
             raise Refused("the record and the scan are about different projects")
         files = Folder(reader.files)
-    if kind != "code" and record.get("nothing_is_installed") is not True:
+    if kind not in ("code", "app") and record.get("nothing_is_installed") is not True:
         wrong.append("nothing_is_installed: if a program must be installed, judge that program as code")
 
     if kind == "skill" and record["standing"] in FIRM and len({t["who"].lower().strip() for t in record.get("trusted") or []}) < 2:
@@ -707,6 +777,12 @@ def lines(value):
     return [words(v, 220) for v in value if said(v, 8)][:5] if isinstance(value, list) else []
 
 
+def long(name, value, most):
+    """Stored text is short, but it is shortened by the writer. Cutting it off here would lose the end of a sentence without a word."""
+    size = len(words(value, 100000))
+    return [f"{name}: {size} characters, at most {most}. Say it shorter and keep every number, name and condition"] if size > most else []
+
+
 def maker_problems(record, name=""):
     """Every entry names its maker, so that the reader knows whether a company, a lab or one person stands behind it."""
     m, wrong = record.get("maker") if isinstance(record.get("maker"), dict) else {}, []
@@ -736,12 +812,12 @@ def label(entry, record):
 
 def card_part(record):
     also = record.get("also_known_as")
-    return {**({"kind": "skill", "origin": record["origin"]} if record.get("kind") == "skill" else {}), "job": words(record["job"], 80), "positives": lines(record["positives"]), "negatives": lines(record["negatives"]),
+    return {**({"kind": "skill", "origin": record["origin"]} if record.get("kind") == "skill" else {"kind": "app", "app": app_part(record)} if record.get("kind") == "app" else {}), "job": words(record["job"], 80), "positives": lines(record["positives"]), "negatives": lines(record["negatives"]),
             "also_known_as": [words(a, 120) for a in also if said(a, 2)][:8] if isinstance(also, list) else [], **maker_part(record)}
 
 
-def card_problems(record):
-    wrong = maker_problems(record)
+def card_problems(record, today):
+    wrong = maker_problems(record) + (app_problems(record, today) if record.get("kind") == "app" else [])
     if record.get("kind") == "skill":
         if record.get("origin") not in ORIGINS:
             wrong.append("origin: must be one of " + ", ".join(ORIGINS))
@@ -756,13 +832,18 @@ def card_problems(record):
     for side in ("positives", "negatives"):
         if not lines(record.get(side)):
             wrong.append(f"{side}: at least one concrete line. Every tool has both")
+        elif len(record[side]) > 4:
+            wrong.append(f"{side}: at most four, the ones that decide")
+        wrong += [w for n, v in enumerate(record[side] if isinstance(record.get(side), list) else [], 1) for w in long(f"{side}.{n}", v, 160)]
+    wrong += long("what", record.get("what"), 320) + long("why", record.get("why"), 260) + long("reason", record.get("reason"), 260) + long("job", record.get("job"), 80)
+    wrong += [w for k in QUICK for w in long(f"quick.{k}", (record.get("quick") or {}).get(k) if isinstance(record.get("quick"), dict) else "", 260)]
     return wrong
 
 
 def make_card(result):
     """The short memory of a full review."""
     return sealed({"tool": result["tool"], "link": result["link"], "area": result["area"], "what": result["what"],
-                   **{k: result[k] for k in ("kind", "origin") if result["kind"] == "skill"}, **{k: result[k] for k in ("job", "positives", "negatives", "also_known_as", "maker", "trusted")}, "decision": result["call"], "why": result["reason"],
+                   **{k: result[k] for k in ("kind", "origin", "app") if result["kind"] in SORTS and k in result}, **{k: result[k] for k in ("job", "positives", "negatives", "also_known_as", "maker", "trusted")}, "decision": result["call"], "why": result["reason"],
                    "danger": result["danger"], "proof": result["proof"], "standing": result["standing"], "made_properly": result["made_properly"],
                    "effect": result["effect"], "applies_to": result["applies_to"], "maturity": result["maturity"], "version": result["version"], "files_hash": result["files_hash"],
                    "better_than": [v["tool"] for v in result["against_known"] if v["answer"] == "better" and result["call"] == "WORTH IT"],
@@ -780,7 +861,8 @@ def sealed(record):
 
 
 def short_card(record, known, today=None):
-    today, wrong = today or date.today(), card_problems(record)
+    today, wrong = today or date.today(), []
+    wrong += card_problems(record, today)
     if record.get("decision") not in SHORT:
         wrong.append("decision: only a full review can give a verdict. Use PASSED or WAITING")
     if not said(record.get("tool"), 2) or not link(record.get("link")):
@@ -861,12 +943,12 @@ def show(c, beaten=()):
     winner = f"  [beaten by {beaten[plain_name(c['tool'])]}]" if plain_name(c["tool"]) in beaten else ""
     old = "" if c.get("depth") != "full review" or c.get("rules") == verdict_rules() else "  [judged under older rules]"
     state = "".join(f", {k}: {c[f]}" for k, f in (("standing", "standing"), ("made properly", "made_properly"), ("proof", "proof")) if c.get(f))
-    return "\n".join([f"{c['tool']}: {mark(c)}{c['decision']}, {c.get('depth', '')} on {c['looked']}{winner}{old}", *([f"   made by: {c['maker']['name']} ({c['maker']['kind']})"] if c.get("maker") else []), f"   job: {c['job']}{state}", *([f"   effect: {effect_line(c)}. For {c['applies_to']}"] if c.get("effect") else []), f"   {c['what']}",
+    return "\n".join([f"{c['tool']}: {mark(c)}{c['decision']}, {c.get('depth', '')} on {c['looked']}{winner}{old}", *([f"   made by: {c['maker']['name']} ({c['maker']['kind']})"] if c.get("maker") else []), f"   job: {c['job']}{state}", *([f"   effect: {effect_line(c)}. For {c['applies_to']}"] if c.get("effect") else []), f"   {c['what']}", *([f"   free: {c['app']['free']['plan']} But: {c['app']['free']['limits']} Read on {c['app']['free']['checked']}", f"   {c['app']['reach']}, since {c['app']['started']}. Without it: {c['app']['without_it']}"] if c.get("app") else []),
                       f"   why: {c['why']}", *(f"   + {p}" for p in c["positives"]), *(f"   - {n}" for n in c["negatives"]), *(f"   ! {x}" for x in c.get("cautions", [])), *(f"   {k}: {v}" for k, v in c.get("quick", {}).items())])
 
 
 def mark(c):
-    return "skill, " if c.get("kind") == "skill" else ""
+    return f"{c['kind']}, " if c.get("kind") in SORTS else ""
 
 
 def brief_line(c, size=110):

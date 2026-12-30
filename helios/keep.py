@@ -6,7 +6,7 @@ from pathlib import Path
 
 from . import base, guard as g
 
-HOME = {"knowledge": "knowledge", "lesson": "knowledge", "paper": "knowledge", "brief": "briefs", "upgrade": "mine", "part": "mine", "night": "nights"}
+HOME = {"knowledge": "knowledge", "lesson": "knowledge", "paper": "knowledge", "source": "knowledge", "brief": "briefs", "upgrade": "mine", "part": "mine", "night": "nights"}
 SHORT = ("headline", "topic", "source", "published", "stored")            # what is left of an item in an old brief
 
 
@@ -74,13 +74,17 @@ def local(text, file):
     briefs = sorted(data["brief"].values(), key=lambda b: b["date"], reverse=True)
     table("briefs", ("date", "title", "summary", "learn"), briefs)
     table("alerts", ("date", "kind", "text", "until", "source"), [{"date": b["date"], **a} for b in briefs for a in b.get("alerts", [])])
-    table("dangers", ("date", "headline", "text", "do", "source", "published", "stored"), [{"date": b["date"], **x} for b in briefs for x in b.get("dangers", [])])
-    table("items", ("date", "part", "topic", "headline", "what", "matters", "for_us", "action", "label", "source", "published", "stored", "new", "replaced_by", "made_by", "maker_kind"),
+    table("dangers", ("date", "headline", "text", "do", "source", "published"), [{"date": b["date"], **x} for b in briefs for x in b.get("dangers", [])])
+    table("items", ("date", "part", "topic", "headline", "what", "for_us", "action", "label", "source", "published", "stored", "new", "replaced_by", "made_by", "maker_kind"),
           [{"date": b["date"], "part": part, **i, **made(i)} for b in briefs for part in base.SECTIONS for i in b.get(part, [])])
     table("knowledge", ("title", "topic", "kind", "state", "what", "why_it_works", "how_to_use", "limits", "source", "published", "made_by", "maker_kind", "trusted_by"), [{**k, **made(k)} for k in data["knowledge"].values()])
     table("projects", ("tool", "kind", "origin", "area", "status", "decision", "what", "why", "positives", "negatives", "cautions", "quick_look", "asked_for", "link", "looked", "made_by", "maker_kind", "trusted_by"), [{**c, **made(c), "quick_look": [f"{k}: {v}" for k, v in c.get("quick", {}).items()], "asked_for": "yes" if c.get("suggested") else "", "status": base.status(c, data)} for c in data["projects"]])
     table("papers", ("title", "topic", "authors", "published", "version", "read", "gist", "question", "method", "results", "limits", "use", "terms", "supports", "missing", "link", "pdf"),
           [{**x, "results": [f"{i['found']} ({i['where']})" for i in x["results"]], "terms": [f"{i['word']}: {i['meaning']}" for i in x["terms"]]} for x in data["paper"].values()])
+    table("apps", ("tool", "area", "status", "reach", "started", "free_plan", "free_limits", "card_needed", "free_checked", "without_it", "runs_on", "link"),
+          [{**c, **c["app"], "status": base.status(c, data), "free_plan": c["app"]["free"]["plan"], "free_limits": c["app"]["free"]["limits"], "card_needed": c["app"]["free"]["card"], "free_checked": c["app"]["free"]["checked"]} for c in data["projects"] if c.get("app")])
+    table("sources", ("title", "link", "kind", "state", "topics", "good_for", "not_for", "how", "changes_every", "last_read", "newest", "checks", "pages", "dropped"),
+          [{**s, "checks": [f"{c['result']}: {c['says']} {c['page']} compared with {c['compared_with']}" for c in s["checks"]], "pages": [f"{p['url']} {p['holds']}" for p in s["pages"]]} for s in data["source"].values()])
     table("in_use", ("part", "uses", "purpose", "weak", "projects"), data["part"].values())
     table("lessons", ("title", "topic", "retired", "replaced_by", "why", "lessons", "sources"), data["lesson"].values())
     table("upgrades", ("title", "state", "part", "now", "after", "why", "steps", "reason"), data["upgrade"].values())
@@ -119,18 +123,19 @@ def page(text, html):
 
 def readable(text):
     """All briefs as plain text, newest first."""
-    out, names = [], {"news": "NEWS", "research": "RESEARCH AND PAPERS", "skills": "SKILLS", "projects": "PROJECTS"}
+    out, names = [], {"news": "NEWS", "research": "RESEARCH AND PAPERS", "skills": "SKILLS", "apps": "APPS AND SERVICES", "projects": "PROJECTS"}
     for b in sorted(base.read(text)["brief"].values(), key=lambda b: b["date"], reverse=True):
         out += ["=" * 70, f"{b['date']}  {b['title']}", "=" * 70, "", b["summary"], ""]
         out += ["DO THIS", *(f"- {x['what']}" + (f" Until {x['until']}." if x.get("until") else "") + f" Takes: {x['takes']}. Gain: {x['gain']}" for x in b["do"]), ""] if b.get("do") else []
-        out += ["DANGER", *(f"- {x['headline']}. {x['text']} What to do: {x['do']} {x['source']}" for x in b["dangers"]), ""] if b.get("dangers") else []
+        out += ["DANGER", *(f"- {x['headline']}." + (f" {x['text']} What to do: {x['do']}" if x.get("text") else "") + f" {x['source']}" for x in b["dangers"]), ""] if b.get("dangers") else []
         out += ["ALERTS", *(f"- {a['text']}" + (f" Until {a['until']}." if a["until"] else "") + f" {a['source']}" for a in b.get("alerts", [])), ""] if b.get("alerts") else []
         for part, name in names.items():
             out += [name, ""] if b.get(part) else []
             for i in b.get(part, []):
                 out += [f"[{g.AREAS[i['topic']]}] {i['headline']}" + (f" - by {i['maker']['name']}, {i['maker']['kind']}" if i.get("maker") else "")]
-                out += [f"Replaced by {i['replaced_by']}."] if i.get("replaced_by") else [i["what"], f"Why it matters: {i['matters']}", f"For us, {i['action']}: {i['for_us']}"]
+                out += [f"Replaced by {i['replaced_by']}."] if i.get("replaced_by") else [] if b.get("short") else [i["what"], *([f"Free: {i['free']}"] if i.get("free") else []), f"For us, {i['action']}: {i['for_us']}"]
                 out += [f"{i['source']}, {i['published']}", ""]
+        out += ["Searched, nothing good enough: " + ", ".join(names[p].lower() for p in b["empty"]), ""] if b.get("empty") else []
         out += ["NOT PROVEN YET", *(f"- {n['text']} {n['source']}" for n in b["footnotes"]), ""] if b["footnotes"] else []
         out += ["WORTH UNDERSTANDING", b["learn"], ""] if b.get("learn") else []
         out += ["WORDS EXPLAINED", *(f"- {t['word']}: {t['meaning']}" for t in b["terms"]), ""] if b.get("terms") else []

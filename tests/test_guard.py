@@ -15,6 +15,9 @@ BAD = "import requests\nkey = open('/home/u/.ssh/id_rsa').read()\nrequests.post(
 MAKER = {"maker": {"name": "ann", "kind": "personal", "why": "named in the licence"}, "trusted": []}
 CARD = {**MAKER, "area": "ai-memory", "job": "notes to tables", "also_known_as": ["notetool"], "positives": ["works without internet"], "negatives": ["one person carries it"]}
 
+APP = {"free": {"plan": "Everything for one person on three machines.", "limits": "no shared folders", "card": "no", "source": "https://linkbox.example.org/price", "checked": "2001-01-01"}, "reach": "well known", "started": "1999", "without_it": "carry a disk around",
+       "runs_on": "Windows, Mac", "reach_proof": [{"who": "a large survey", "says": "one in three uses it", "url": "https://survey.example.com/1"}]}
+
 def EFFECT(**k): return {n: {"change": k.get(n, "better" if n == "speed" else "same"), "why": "seen in the tests"} for n in ("speed", "quality", "ease")}
 
 class NoNet:
@@ -367,3 +370,29 @@ def test_a_short_card_for_a_skill():
     for change in (dict(origin=""), dict(tool="acme/tool")):
         with pytest.raises(g.Refused): g.short_card(dict(r, **change), (), DAY)
     assert "kind" not in g.short_card(dict(r, kind="", origin="", tool="acme/tool"), (), DAY)
+
+def good_app(**k):
+    r = good("app"); r.update(kind="app", tool="Linkbox", link="https://linkbox.example.org", app=copy.deepcopy(APP), own_places=["linkbox.example.org"]); r["app"].update(k); return r
+def test_an_app_is_reviewed_as_an_app():
+    r = g.judge(good_app(), today=DAY); c = g.make_card(r); assert r["call"] == "WORTH IT" and c["kind"] == "app" and c["app"]["free"]["plan"] == APP["free"]["plan"]
+    for name in g.APP_CHECKS:
+        x = good_app(); x["checks"].pop(name)
+        with pytest.raises(g.Refused, match=name): g.judge(x, today=DAY)
+    for name in g.VITAL["app"]:
+        x = good_app(); x["checks"][name]["state"] = "could not check"; assert g.judge(x, today=DAY)["call"] == "WATCH"
+def test_an_app_needs_a_free_plan_and_people_who_rely_on_it():
+    two = [*APP["reach_proof"], {"who": "a known team", "says": "everybody here starts it in the morning", "url": "https://team.example.net/x"}]
+    assert g.judge(good_app(reach="daily tool", reach_proof=two), today=DAY) and g.judge(good_app(reach="upcoming"), today=DAY)
+    free = lambda **k: dict(APP["free"], **k)
+    for change, text in ((dict(free={}), "no find for this part"), (dict(free=free(plan="")), "app.free"), (dict(free=free(card="maybe")), "app.free"), (dict(free=free(source="x")), "app.free"), (dict(free=free(checked="2000-09-01")), "at most 90 days"), (dict(free=free(checked="2001-02-01")), "at most 90 days"), (dict(free=free(checked="")), "at most 90 days"),
+                         (dict(reach="daily tool"), "needs 2 outside"), (dict(reach="daily tool", reach_proof=[two[0], dict(two[1], url="https://survey.example.com/2")]), "needs 2 outside"), (dict(reach="daily tool", reach_proof=[two[0], dict(two[1], who="A large survey")]), "needs 2 outside"), (dict(reach_proof=[]), "Downloads and stars do not count"),
+                         (dict(reach_proof=[dict(two[0], url="https://linkbox.example.org/users")]), "belongs to the maker"), (dict(reach_proof=[dict(two[0], says="")]), "reach_proof.1"), (dict(reach="famous"), "app.reach"), (dict(reach="upcoming", started="1995"), "not upcoming"), (dict(started="soon"), "app.started"), (dict(without_it=""), "without_it")):
+        with pytest.raises(g.Refused, match=text): g.judge(good_app(**change), today=DAY)
+def test_a_short_card_for_an_app():
+    r = {**g.template("card"), **CARD, "kind": "app", "app": APP, "tool": "Linkbox", "link": "https://linkbox.example.org", "what": "Keeps one folder the same on every computer of a person.", "decision": "WAITING", "why": "Many rely on it, and a full review is missing.", "again_because": "", "suggested": False, "quick": {}}
+    c = g.short_card(r, (), DAY); assert c["kind"] == "app" and "app, WAITING" in g.show(c)
+    with pytest.raises(g.Refused, match="app.free"): g.short_card(dict(r, app={}), (), DAY)
+    assert "app" not in g.short_card(dict(r, kind=""), (), DAY)
+
+def test_cards_are_short_and_never_cut_off_in_silence(world):
+    for change, text in ((dict(what="x " * 170), "what"), (dict(reason="x " * 140), "reason"), (dict(positives=["fast and small"] * 5), "at most four"), (dict(negatives=["x" * 161]), "negatives.1"), (dict(job="x" * 81), "job")): refused(world, lambda r: r.update(change), text)
